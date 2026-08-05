@@ -32,7 +32,12 @@ class ClaimController extends Controller
         }
 
         if ($selectedShop === 'all') {
-            $claims = $this->claimService->getClaimsForAllShops($shops);
+            $claims = $this->claimService->getClaimsForAllShops(
+                $shops,
+                $status === 'ALL' ? null : $status,
+                $this->optionalQueryFilter('from'),
+                $this->optionalQueryFilter('to')
+            );
         } else {
             $shopId = $selectedShop !== null ? (int)$selectedShop : null;
             $claims = $this->claimService->getClaimsForShop($shopId);
@@ -59,5 +64,12 @@ class ClaimController extends Controller
 
         header('Location: ' . $url);
         exit;
+    }
+
+    private function optionalQueryFilter(string $name): ?string
+    {
+        $value = $_GET[$name] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 }

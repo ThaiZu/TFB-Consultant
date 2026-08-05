@@ -16,9 +16,19 @@ class ClaimService
         return $this->claimRepository->getClaimsForShop($shopId);
     }
 
-    public function getClaimsForAllShops(array $shops): array
+    /**
+     * Maps the API batch response ({@see ClaimRepository::getClaimsForShops})
+     * to the flat claim list consumed by the current view.
+     */
+    public function getClaimsForAllShops(
+        array $shops,
+        ?string $status = null,
+        ?string $from = null,
+        ?string $to = null
+    ): array
     {
         $claims = [];
+        $shopNames = [];
 
         foreach ($shops as $shop) {
             $shopId = (int)($shop['id'] ?? 0);
@@ -26,9 +36,22 @@ class ClaimService
                 continue;
             }
 
-            $shopName = $shop['representative_name'] ?? $shop['name'] ?? 'Sklep';
-            foreach ($this->claimRepository->getClaimsForShop($shopId) as $claim) {
-                $claim['shop_id'] = $claim['id_shop'] ?? $shopId;
+            $shopNames[$shopId] = $shop['representative_name'] ?? $shop['name'] ?? 'Sklep';
+        }
+
+        $batch = $this->claimRepository->getClaimsForShops(array_keys($shopNames), $status, $from, $to);
+        foreach ($batch['shops'] ?? [] as $shopClaims) {
+            $shopId = (int)($shopClaims['shop_id'] ?? 0);
+            if ($shopId <= 0) {
+                continue;
+            }
+
+            $shopName = $shopNames[$shopId] ?? 'Sklep';
+            foreach ($shopClaims['complaints'] ?? [] as $claim) {
+                // The batch envelope is the authoritative shop association.
+                // Keep id_shop from the API intact, but expose the view field
+                // from shops[*].shop_id as required by the all-shops view.
+                $claim['shop_id'] = $shopId;
                 $claim['shop_name'] = $shopName;
                 $claims[] = $claim;
             }

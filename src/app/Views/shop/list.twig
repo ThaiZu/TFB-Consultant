@@ -206,6 +206,24 @@
         background: rgba(0,0,0,.06);
         margin: 0 16px;
     }
+    .margin-heatmap { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(0,0,0,.06); }
+    .margin-heatmap-title { font-size: .82rem; font-weight: 800; color: #495057; margin-bottom: 2px; }
+    .margin-heatmap-note { font-size: .67rem; color: #856404; margin: -4px 0 8px; }
+    .margin-heatmap-subtitle { font-size: .66rem; color: #6c757d; margin-bottom: 8px; }
+    .margin-heatmap-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 10px; }
+    .margin-heatmap-summary div { background:#f8f9ff; border-radius:7px; padding:5px; text-align:center; }
+    .margin-heatmap-summary span { display:block; font-size:.61rem; color:#6c757d; text-transform:uppercase; }
+    .margin-heatmap-summary strong { display:block; font-size:.72rem; color:#343a40; }
+    .margin-heatmap-label { font-size: .68rem; color: #6c757d; font-weight: 700; margin: 10px 0 4px; }
+    .margin-bar-chart { display:grid; align-items:end; gap:4px; height:118px; padding:6px 2px 0; border-bottom:1px solid #dee2e6; }
+    .margin-day-chart { grid-template-columns:repeat(7, minmax(0, 1fr)); }
+    .margin-hour-chart { grid-template-columns:repeat(24, minmax(0, 1fr)); gap:2px; }
+    .margin-bar-item { min-width:0; height:100%; display:flex; flex-direction:column; justify-content:end; align-items:center; gap:3px; }
+    .margin-bar { width:100%; min-height:3px; max-height:calc(100% - 14px); border:0; border-radius:4px 4px 0 0; cursor:default; padding:0; transition:height .18s ease, filter .18s ease; }
+    .margin-bar:hover, .margin-bar:focus-visible { filter:brightness(.84); outline:2px solid #435ebe; outline-offset:1px; }
+    .margin-bar-label { font-size:.56rem; color:#6c757d; line-height:1; white-space:nowrap; }
+    .margin-hour-chart .margin-bar-label { font-size:.48rem; writing-mode:vertical-rl; transform:rotate(180deg); }
+    .margin-bar-legend { display:flex; justify-content:space-between; gap:8px; margin-top:5px; font-size:.57rem; color:#6c757d; }
 </style>
 {% endblock %}
 
@@ -275,6 +293,7 @@
 
                         {# Data area (filled by JS) #}
                         <div class="pnl-rows" id="pnl-data-{{ shop.id }}" style="display:none;"></div>
+                        <div class="margin-heatmap" id="heatmap-{{ shop.id }}" style="display:none;"></div>
 
                     </div>
                 </div>
@@ -432,6 +451,66 @@
         }
     }
 
+    function heatColor(item, maxSalesShare, maxTicketsShare) {
+        if (!item.has_data) return '#e9ecef';
+        let hue;
+        if (item.margin_pct < -10) hue = 350;       // deep red
+        else if (item.margin_pct < 0) hue = 8;      // red-orange
+        else if (item.margin_pct < 8) hue = 28;     // orange
+        else if (item.margin_pct < 15) hue = 43;    // amber
+        else if (item.margin_pct < 22) hue = 72;    // yellow-green
+        else if (item.margin_pct < 30) hue = 105;   // green
+        else if (item.margin_pct < 40) hue = 142;   // emerald
+        else hue = 168;                             // teal
+        const salesIntensity = maxSalesShare ? item.sales_share_pct / maxSalesShare : 0;
+        const trafficIntensity = maxTicketsShare ? item.tickets_share_pct / maxTicketsShare : 0;
+        const intensity = Math.max(salesIntensity, trafficIntensity);
+        const saturation = Math.round(42 + intensity * 52);
+        const lightness = Math.round(94 - intensity * 49);
+        return `hsl(${hue} ${saturation}% ${lightness}%)`;
+    }
+
+    function heatBar(item, label, maxSalesShare, maxTicketsShare) {
+        const details = `${label}: marża ${item.margin_pct.toFixed(1)}%, CA ${fmt(item.ca)} (${item.sales_share_pct.toFixed(1)}%), ${item.tickets} ticketów (${item.tickets_share_pct.toFixed(1)}%)`;
+        const intensity = Math.max(
+            maxSalesShare ? item.sales_share_pct / maxSalesShare : 0,
+            maxTicketsShare ? item.tickets_share_pct / maxTicketsShare : 0
+        );
+        const height = item.has_data ? Math.max(7, Math.round(12 + intensity * 88)) : 3;
+        return `<div class="margin-bar-item">
+            <button type="button" class="margin-bar" style="height:${height}%;background:${heatColor(item, maxSalesShare, maxTicketsShare)}" title="${escHtml(details)}" aria-label="${escHtml(details)}"></button>
+            <span class="margin-bar-label">${escHtml(label)}</span>
+        </div>`;
+    }
+
+    function renderHeatmap(shopId, data) {
+        const container = document.getElementById('heatmap-' + shopId);
+        if (!container) return;
+        const maxDaySales = Math.max(...data.days.map(day => day.sales_share_pct), 0);
+        const maxDayTickets = Math.max(...data.days.map(day => day.tickets_share_pct), 0);
+        const maxHourSales = Math.max(...data.hours.map(hour => hour.sales_share_pct), 0);
+        const maxHourTickets = Math.max(...data.hours.map(hour => hour.tickets_share_pct), 0);
+        const days = data.days.map(day => heatBar(day, day.date.slice(-2), maxDaySales, maxDayTickets)).join('');
+        const hours = data.hours.map(hour => heatBar(hour, String(hour.hour).padStart(2, '0'), maxHourSales, maxHourTickets)).join('');
+        const warning = data.time_bucket_basis === 'estimated'
+            ? '<div class="margin-heatmap-note">≈ Godziny dla danych historycznych są przybliżone.</div>' : '';
+        container.innerHTML = `
+            <div class="margin-heatmap-title">Mapa marży brutto</div>
+            <div class="margin-heatmap-subtitle">Kolor: marża · nasycenie: udział w CA lub ruchu</div>
+            <div class="margin-heatmap-summary">
+                <div><span>CA</span><strong>${fmt(data.totals.ca)}</strong></div>
+                <div><span>Ruch</span><strong>${data.totals.tickets} ticketów</strong></div>
+                <div><span>Marża</span><strong>${data.totals.margin_pct.toFixed(1)}%</strong></div>
+            </div>
+            ${warning}
+            <div class="margin-heatmap-label">Dni</div>
+            <div class="margin-bar-chart margin-day-chart">${days}</div>
+            <div class="margin-bar-legend"><span>Wysokość: udział CA/ruchu</span><span>Kolor: marża</span></div>
+            <div class="margin-heatmap-label">Godziny</div>
+            <div class="margin-bar-chart margin-hour-chart">${hours}</div>`;
+        container.style.display = '';
+    }
+
     // ── LOAD DATA ───────────────────────────────────────────────────────────
 
     function loadPnl(shopId, period, dateFrom, dateTo) {
@@ -457,6 +536,19 @@
             },
             onError: (msg) => {
                 showError(shopId, msg);
+            },
+        });
+
+        const heatParams = period === 'custom' && dateFrom && dateTo
+            ? { from: dateFrom, to: dateTo }
+            : { period };
+        ConsultantAjax.load({
+            endpoint: '/consultant/shops/' + shopId + '/margin-heatmap',
+            params: heatParams,
+            onSuccess: (responseData) => renderHeatmap(shopId, responseData),
+            onError: () => {
+                const heatmap = document.getElementById('heatmap-' + shopId);
+                if (heatmap) heatmap.style.display = 'none';
             },
         });
     }
@@ -532,4 +624,3 @@
 })();
 </script>
 {% endblock %}
-

@@ -17,6 +17,18 @@ class ClaimRepository
         return ($res['success'] && isset($res['data'])) ? $res['data'] : [];
     }
 
+    public function getClaimsForShops(array $shopIds = [], ?string $status = null, ?string $from = null, ?string $to = null): array
+    {
+        $query = array_filter([
+            'shop_ids' => $shopIds === [] ? null : implode(',', array_map('intval', $shopIds)),
+            'status' => $status,
+            'from' => $from,
+            'to' => $to,
+        ], static fn ($value) => $value !== null && $value !== '');
+        $res = $this->apiClient->get('/consultant/shops/material-complaints?' . http_build_query($query));
+        return ($res['success'] && isset($res['data'])) ? $res['data'] : ['shops' => []];
+    }
+
     public function getAttachmentPreviewUrl(int $attachmentId): ?string
     {
         $res = $this->apiClient->get("/attachments/{$attachmentId}/presigned-url");

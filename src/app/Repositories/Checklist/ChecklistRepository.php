@@ -9,7 +9,7 @@ class ChecklistRepository
 
     public function getNetworkTasksRanking(string $date): array
     {
-        $res = $this->apiClient->get('/consultant/network/tasks/ranking?' . http_build_query([
+        $res = $this->apiClient->get('/consultant/network/tasks?' . http_build_query([
             'date' => $date,
         ]));
 
@@ -41,8 +41,22 @@ class ChecklistRepository
         return ($res['success'] && isset($res['data'])) ? $res['data'] : [];
     }
 
+    public function getChecklistProgressRange(int $shopId, string $from, string $to): array
+    {
+        $res = $this->apiClient->get("/consultant/shops/{$shopId}/checklists/progress?" . http_build_query([
+            'from' => $from,
+            'to' => $to,
+        ]));
+        return ($res['success'] && isset($res['data'])) ? $res['data'] : ['shop_id' => $shopId, 'days' => []];
+    }
+
     public function submitTaskReview(int $shopId, array $data): array
     {
         return $this->apiClient->post("/consultant/shops/{$shopId}/task-reviews", $data);
+    }
+
+    public function validateTaskReview(int $shopId, int $reviewId, bool $validated): array
+    {
+        return $this->apiClient->post("/consultant/shops/{$shopId}/task-reviews/{$reviewId}/validate", ['validated' => $validated]);
     }
 }

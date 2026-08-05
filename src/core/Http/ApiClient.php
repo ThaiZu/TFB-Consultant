@@ -51,6 +51,7 @@ class ApiClient
         curl_setopt($ch, CURLOPT_HEADER, true);
 
         $result        = curl_exec($ch);
+
         $response_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $header_size   = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
         $header        = substr($result, 0, $header_size);

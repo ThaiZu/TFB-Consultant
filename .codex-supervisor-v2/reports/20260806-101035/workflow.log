@@ -1,0 +1,20 @@
+[2026-08-06 10:10:35] ========== RUNDA 1 / 2 ==========
+[2026-08-06 10:10:35] Audyt toru 01-scope: Zgodność z pierwotnym zakresem i aktywne ścieżki
+[2026-08-06 10:12:32] Audyt toru 02-cache: ETag, Cache-Control, TTL i izolacja
+[2026-08-06 10:13:42] Audyt toru 03-errors: Błędy transportowe i statusy API
+[2026-08-06 10:15:27] Audyt toru 04-ui: Widoki, autor, walidacja i nawigacja
+[2026-08-06 10:17:04] Audyt toru 05-tests: Kompletność behawioralnych testów
+[2026-08-06 10:18:35] Audyt toru 06-report: Raport integracyjny i metody legacy
+[2026-08-06 10:20:32] Audyt toru 07-regression: Regresje, bezpieczeństwo i zmiany spoza zakresu
+[2026-08-06 10:22:42] Skonsolidowane problemy blokujące: 23
+[2026-08-06 10:22:42] Zbiorcza naprawa, runda 1
+[2026-08-06 10:28:29] ========== RUNDA 2 / 2 ==========
+[2026-08-06 10:28:29] Audyt toru 01-scope: Zgodność z pierwotnym zakresem i aktywne ścieżki
+[2026-08-06 10:29:55] Audyt toru 02-cache: ETag, Cache-Control, TTL i izolacja
+[2026-08-06 10:31:07] Audyt toru 03-errors: Błędy transportowe i statusy API
+[2026-08-06 10:32:22] Audyt toru 04-ui: Widoki, autor, walidacja i nawigacja
+[2026-08-06 10:33:48] Audyt toru 05-tests: Kompletność behawioralnych testów
+[2026-08-06 10:34:52] Audyt toru 06-report: Raport integracyjny i metody legacy
+[2026-08-06 10:36:21] Audyt toru 07-regression: Regresje, bezpieczeństwo i zmiany spoza zakresu
+[2026-08-06 10:38:16] Skonsolidowane problemy blokujące: 10
+[2026-08-06 10:38:16] ERROR: LIMIT_REACHED — pozostało 10 blokujących problemów. Raport: /home/szymon/projects/apps/tfbuddy/consultant-task-12/.codex-supervisor-v2/reports/20260806-101035/round-2/consolidated-audit.json

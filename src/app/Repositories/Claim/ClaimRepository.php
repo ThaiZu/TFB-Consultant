@@ -26,7 +26,15 @@ class ClaimRepository
             'to' => $to,
         ], static fn ($value) => $value !== null && $value !== '');
         $res = $this->apiClient->get('/consultant/shops/material-complaints?' . http_build_query($query));
-        return ($res['success'] && isset($res['data'])) ? $res['data'] : ['shops' => []];
+        if ($res['success'] && isset($res['data'])) {
+            return $res['data'];
+        }
+
+        return [
+            'shops' => [],
+            'error' => $res['description'] ?? 'Nie udało się pobrać reklamacji.',
+            'code' => $res['code'] ?? 0,
+        ];
     }
 
     public function getAttachmentPreviewUrl(int $attachmentId): ?string

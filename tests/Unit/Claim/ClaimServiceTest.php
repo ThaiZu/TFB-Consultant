@@ -38,28 +38,23 @@ final class ClaimServiceTest
             ],
         ]);
 
-        $claims = (new ClaimService($repository))->getClaimsForAllShops([
-            ['id' => 3, 'name' => 'Sklep Centrum'],
-            ['id' => 8, 'representative_name' => 'Sklep Północ'],
-        ], 'NEW', '2026-02-01', '2026-02-28');
+        $claims = (new ClaimService($repository))->getClaimsForAllShops('NEW', '2026-02-01', '2026-02-28');
 
         self::assertSame(1, $repository->batchCalls, 'Batch endpoint must be called exactly once.');
         self::assertSame(0, $repository->singleCalls, 'Single-shop endpoint must not be called for all shops.');
-        self::assertSame([[3, 8], 'NEW', '2026-02-01', '2026-02-28'], $repository->batchArguments, 'Active filters must be forwarded.');
+        self::assertSame([[], 'NEW', '2026-02-01', '2026-02-28'], $repository->batchArguments, 'The batch endpoint must derive the authorised scope.');
         self::assertSame([30, 80], array_column($claims, 'id'), 'Claims must be sorted by reported_at descending.');
         self::assertSame(3, $claims[0]['shop_id'], 'The view model must retain the shop id.');
-        self::assertSame('Sklep Centrum', $claims[0]['shop_name'], 'The view model must retain the shop name.');
+        self::assertSame('Sklep #3', $claims[0]['shop_name'], 'The view model must provide a safe batch-only shop label.');
         self::assertSame(8, $claims[1]['shop_id'], 'Batch shop_id must be mapped when a complaint omits id_shop.');
-        self::assertSame('Sklep Północ', $claims[1]['shop_name'], 'Representative name must be mapped to the view model.');
+        self::assertSame('Sklep #8', $claims[1]['shop_name'], 'The batch-only view must not require a shop lookup.');
     }
 
     private static function testAllShopsHandlesAnEmptyBatchResponse(): void
     {
         $repository = new SpyClaimRepository(['shops' => []]);
 
-        $claims = (new ClaimService($repository))->getClaimsForAllShops([
-            ['id' => 3, 'name' => 'Sklep Centrum'],
-        ]);
+        $claims = (new ClaimService($repository))->getClaimsForAllShops();
 
         self::assertSame([], $claims, 'An empty batch response must produce an empty view model.');
         self::assertSame(1, $repository->batchCalls, 'Empty responses still use one batch call.');

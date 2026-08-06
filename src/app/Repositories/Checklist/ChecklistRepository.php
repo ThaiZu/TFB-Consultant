@@ -13,9 +13,15 @@ class ChecklistRepository
             'date' => $date,
         ]));
 
-        return ($res['success'] && isset($res['data']))
-            ? $res['data']
-            : ['network' => [], 'shops' => []];
+        if ($res['success'] && isset($res['data'])) {
+            return $res['data'];
+        }
+
+        return [
+            'network' => [],
+            'shops' => [],
+            'error' => $res['description'] ?? 'Nie udało się pobrać zadań sieci.',
+        ];
     }
 
     public function getShopTaskDetails(int $shopId, string $date): array
@@ -47,7 +53,16 @@ class ChecklistRepository
             'from' => $from,
             'to' => $to,
         ]));
-        return ($res['success'] && isset($res['data'])) ? $res['data'] : ['shop_id' => $shopId, 'days' => []];
+        if ($res['success'] && isset($res['data'])) {
+            return $res['data'];
+        }
+
+        return [
+            'shop_id' => $shopId,
+            'days' => [],
+            'error' => $res['description'] ?? 'Nie udało się pobrać postępu checklisty.',
+            'code' => $res['code'] ?? 0,
+        ];
     }
 
     public function submitTaskReview(int $shopId, array $data): array

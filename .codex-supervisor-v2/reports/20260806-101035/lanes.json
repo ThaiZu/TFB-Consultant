@@ -1,0 +1,37 @@
+[
+  {
+    "id": "01-scope",
+    "title": "Zgodność z pierwotnym zakresem i aktywne ścieżki",
+    "prompt": "Sprawdź aktywne kontrolery, trasy i widoki dla T9, T5b, reklamacji oraz recenzji. Zweryfikuj request-count, zachowanie single-shop/multi-shop/all i brak regresji nawigacji."
+  },
+  {
+    "id": "02-cache",
+    "title": "ETag, Cache-Control, TTL i izolacja",
+    "prompt": "Sprawdź wyłącznie ApiClient i store cache: ETag, 304, Expires, max-age, no-cache, no-store, domyślny TTL, 200 bez ETag, wygaśnięcie, mutacje, użytkownik, język i query."
+  },
+  {
+    "id": "03-errors",
+    "title": "Błędy transportowe i statusy API",
+    "prompt": "Sprawdź rozróżnienie pustej odpowiedzi od błędu transportowego/HTTP dla T9, T5b, reklamacji i walidacji recenzji. Zweryfikuj 422/403/404/5xx oraz komunikaty widoku."
+  },
+  {
+    "id": "04-ui",
+    "title": "Widoki, autor, walidacja i nawigacja",
+    "prompt": "Sprawdź aktywne widoki Twig: autor/fallback, walidacja, selektory sklepów, przejście single-shop do P&L, powrót z widoku all do konkretnego sklepu i brak lokalnej decyzji uprawnień sprzecznej z API."
+  },
+  {
+    "id": "05-tests",
+    "title": "Kompletność behawioralnych testów",
+    "prompt": "Sprawdź, czy tests/run.php wykonuje wszystkie zestawy i czy testy uruchamiają aktywne kontrolery/widoki, a nie tylko serwisy lub strpos. Oceniaj tylko scenariusze wymagane przez zadanie."
+  },
+  {
+    "id": "06-report",
+    "title": "Raport integracyjny i metody legacy",
+    "prompt": "Sprawdź kompletność docs/task-12-consultant-final-integration.md: ekrany, endpointy przed/po, request-count, cache, błędy, legacy, obejścia i ryzyka. Nie zgłaszaj braków kosmetycznych jako MEDIUM."
+  },
+  {
+    "id": "07-regression",
+    "title": "Regresje, bezpieczeństwo i zmiany spoza zakresu",
+    "prompt": "Sprawdź pełny diff pod kątem sekretów, .env, produkcyjnych requestów, nieużywanego kodu, niepowiązanych zmian i regresji istniejących ekranów."
+  }
+]

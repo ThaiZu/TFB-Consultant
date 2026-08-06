@@ -19,4 +19,9 @@ return function (RouteCollector $r) {
         'controller' => ChecklistController::class,
         'method'     => 'submitReview',
     ]);
+
+    $r->addRoute('POST', '/checklists/shops/{shopId:\d+}/reviews/{reviewId:\d+}/validate', [
+        'controller' => ChecklistController::class,
+        'method'     => 'validateReview',
+    ]);
 };

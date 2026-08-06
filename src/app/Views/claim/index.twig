@@ -97,6 +97,10 @@
 {% block content %}
 <div class="page-content-loaded px-3 pb-4">
 
+    {% if errors is not empty %}
+        <div class="alert alert-danger">{{ errors|join(' ') }}</div>
+    {% endif %}
+
     {% if shops is empty %}
         <div class="text-center text-muted py-5">
             <i class="bi bi-exclamation-circle" style="font-size:2.5rem;opacity:.3;"></i>

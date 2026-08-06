@@ -21,32 +21,21 @@ class ClaimService
      * to the flat claim list consumed by the current view.
      */
     public function getClaimsForAllShops(
-        array $shops,
         ?string $status = null,
         ?string $from = null,
         ?string $to = null
     ): array
     {
         $claims = [];
-        $shopNames = [];
-
-        foreach ($shops as $shop) {
-            $shopId = (int)($shop['id'] ?? 0);
-            if ($shopId <= 0) {
-                continue;
-            }
-
-            $shopNames[$shopId] = $shop['representative_name'] ?? $shop['name'] ?? 'Sklep';
-        }
-
-        $batch = $this->claimRepository->getClaimsForShops(array_keys($shopNames), $status, $from, $to);
+        $batch = $this->claimRepository->getClaimsForShops([], $status, $from, $to);
+        $error = $batch['error'] ?? null;
         foreach ($batch['shops'] ?? [] as $shopClaims) {
             $shopId = (int)($shopClaims['shop_id'] ?? 0);
             if ($shopId <= 0) {
                 continue;
             }
 
-            $shopName = $shopNames[$shopId] ?? 'Sklep';
+            $shopName = $shopClaims['shop_name'] ?? 'Sklep #' . $shopId;
             foreach ($shopClaims['complaints'] ?? [] as $claim) {
                 // The batch envelope is the authoritative shop association.
                 // Keep id_shop from the API intact, but expose the view field
@@ -61,7 +50,7 @@ class ClaimService
             return strcmp((string)($b['reported_at'] ?? ''), (string)($a['reported_at'] ?? ''));
         });
 
-        return $claims;
+        return $error ? ['claims' => $claims, 'error' => $error] : $claims;
     }
 
     public function filterByStatus(array $claims, string $status): array

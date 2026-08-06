@@ -17,6 +17,10 @@ class ChecklistController extends Controller
             [$date],
             ['network' => [], 'shops' => []]
         );
+        if (!empty($data['error'])) {
+            $this->errors[] = $data['error'];
+            unset($data['error']);
+        }
 
         $this->view('checklist/index', [
             'data'          => $data,
@@ -29,17 +33,17 @@ class ChecklistController extends Controller
 
     public function shopTasks(int $shopId): void
     {
-        $date = $this->resolveDate();
-        $data = $this->safeFetch(
-            [$this->checklistService, 'getShopTaskDetails'],
-            $this->errors,
-            [$shopId, $date],
-            ['summary' => [], 'tasks' => [], 'trend' => []]
-        );
+        [$from, $to] = $this->resolveRange();
+        $data = $this->checklistService->getChecklistProgressRange($shopId, $from, $to);
+        if (!empty($data['error'])) {
+            $this->errors[] = $data['error'];
+        }
 
         $this->view('checklist/shop_tasks', [
             'data'       => $data,
-            'date'       => $date,
+            'date'       => $to,
+            'from'       => $from,
+            'to'         => $to,
             'shop_id'    => $shopId,
             'id_shop'    => $shopId,
             'today'      => date('Y-m-d'),
@@ -80,6 +84,22 @@ class ChecklistController extends Controller
         exit;
     }
 
+    public function validateReview(int $shopId, int $reviewId): void
+    {
+        header('Content-Type: application/json');
+        $validated = filter_var($_POST['validated'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $result = $this->checklistService->validateTaskReview($shopId, $reviewId, $validated);
+
+        if ($result['success'] ?? false) {
+            echo json_encode(['success' => true, 'data' => $result['data'] ?? []]);
+            return;
+        }
+
+        $status = (int)($result['code'] ?? 0);
+        http_response_code($status > 0 ? $status : 422);
+        echo json_encode(['success' => false, 'error' => $result['description'] ?? $result['error'] ?? 'Nie udało się zwalidować recenzji.']);
+    }
+
     private function resolveDate(): string
     {
         $date = $_GET['date'] ?? date('Y-m-d');
@@ -88,5 +108,11 @@ class ChecklistController extends Controller
         }
 
         return $date;
+    }
+
+    private function resolveRange(): array
+    {
+        $default = $this->resolveDate();
+        return [(string)($_GET['from'] ?? $default), (string)($_GET['to'] ?? $default)];
     }
 }

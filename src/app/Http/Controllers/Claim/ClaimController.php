@@ -18,7 +18,6 @@ class ClaimController extends Controller
      */
     public function index(): void
     {
-        $shops = $this->shopService->getAllShops();
         $selectedShop = $_GET['shop_id'] ?? null;
         $status = strtoupper((string)($_GET['status'] ?? 'NEW'));
         $allowedStatuses = ['NEW', 'IN_REVIEW', 'ACCEPTED', 'REJECTED', 'ALL'];
@@ -27,21 +26,26 @@ class ClaimController extends Controller
             $status = 'NEW';
         }
 
-        if (!$selectedShop && !empty($shops)) {
-            $selectedShop = (string)($shops[0]['id'] ?? '');
-        }
-
         if ($selectedShop === 'all') {
+            $shops = $this->shopService->getAllShops();
             $claims = $this->claimService->getClaimsForAllShops(
-                $shops,
                 $status === 'ALL' ? null : $status,
                 $this->optionalQueryFilter('from'),
                 $this->optionalQueryFilter('to')
             );
         } else {
+            $shops = $this->shopService->getAllShops();
+            if (!$selectedShop && !empty($shops)) {
+                $selectedShop = (string)($shops[0]['id'] ?? '');
+            }
             $shopId = $selectedShop !== null ? (int)$selectedShop : null;
             $claims = $this->claimService->getClaimsForShop($shopId);
         }
+
+        if (!empty($claims['error'])) {
+            $this->errors[] = $claims['error'];
+        }
+        $claims = $claims['claims'] ?? $claims;
 
         $claims = $this->claimService->filterByStatus($claims, $status);
 

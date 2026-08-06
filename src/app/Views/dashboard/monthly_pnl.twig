@@ -1,0 +1,13 @@
+{% extends "layouts/mobile_base.twig" %}
+{% block title %}Miesięczne P&L — Consultant Panel{% endblock %}
+{% block page_title %}Miesięczne P&L{% endblock %}
+{% block page_subtitle %}{{ from }}{% if to != from %} — {{ to }}{% endif %}{% endblock %}
+{% block content %}
+<a class="btn btn-sm btn-light mb-3" href="{{ ROOT }}/dashboard"><i class="bi bi-arrow-left"></i> Panel główny</a>
+{% if errors|length %}<div class="alert alert-danger">{{ errors|join(' ') }}</div>{% endif %}
+{% for shop in data.shops ?? [] %}
+<div class="card border-0 shadow-sm mb-3"><div class="card-body"><div class="fw-bold mb-2">Sklep #{{ shop.shop_id }}</div>
+{% if shop.months|length %}<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Miesiąc</th><th>Obrót</th><th>Materiał</th><th>Praca</th><th>Koszty</th><th>Wynik</th></tr></thead><tbody>{% for row in shop.months %}<tr><td>{{ row.month }}</td><td>{{ row.turnover ?? '—' }}</td><td>{{ row.material ?? '—' }}</td><td>{{ row.labour ?? '—' }}</td><td>{{ row.overhead ?? '—' }}</td><td>{{ row.result ?? '—' }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<span class="text-muted">Brak danych dla wybranego okresu.</span>{% endif %}
+</div></div>
+{% else %}<div class="text-center text-muted py-4">Brak sklepów lub danych P&L.</div>{% endfor %}
+{% endblock %}

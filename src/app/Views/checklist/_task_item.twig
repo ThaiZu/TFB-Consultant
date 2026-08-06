@@ -13,6 +13,11 @@
         {% if t.completed_by and status == 'DONE' %}
             <div class="task-by"><i class="bi bi-person-check me-1"></i>{{ t.completed_by }}{% if t.completed_at %} · {{ t.completed_at | date('H:i') }}{% endif %}</div>
         {% endif %}
+        {% if t.review_id %}
+            <div class="task-by"><i class="bi bi-person-check me-1"></i>Recenzja: {{ t.review_by_name ?? 'Autor niedostępny' }}{% if t.reviewed_at %} · {{ t.reviewed_at }}{% endif %}</div>
+            <div class="task-by">{% if t.admin_validated_at %}zwalidowano: {{ t.admin_validated_by_name ?? 'Autor niedostępny' }} · {{ t.admin_validated_at }}{% else %}oczekuje na walidację{% endif %}</div>
+            {% if not t.admin_validated_at %}<button type="button" class="btn btn-sm btn-outline-primary review-validate" data-review-id="{{ t.review_id }}">Waliduj</button>{% endif %}
+        {% endif %}
         {% if t.note %}<div class="task-note"><i class="bi bi-chat-left-text me-1"></i>{{ t.note }}</div>{% endif %}
     </div>
 </div>

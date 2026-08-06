@@ -4,6 +4,7 @@
 {% set summary = data.summary ?? {} %}
 {% set tasks = data.tasks ?? [] %}
 {% set trend = data.trend ?? [] %}
+{% set days = data.days ?? [] %}
 {% set today_date = today ?? ('now' | date('Y-m-d')) %}
 {% set id_shop = id_shop ?? shop_id %}
 
@@ -73,6 +74,10 @@
 <div id="shop-checklists-content" style="display:none;" class="page-content-loaded">
     <a href="{{ ROOT }}/checklists?date={{ date }}" class="back-link"><i class="bi bi-arrow-left-circle-fill"></i>Powrót do rankingu</a>
 
+    {% if errors is not empty %}
+        <div class="alert alert-danger">{{ errors|join(' ') }}</div>
+    {% endif %}
+
     {% set cr = summary.completion_rate ?? null %}
     {% set rate_class = cr is not null ? (cr >= 80 ? 'ex' : (cr >= 50 ? 'ok' : 'no')) : 'no' %}
     <div class="rate-card">
@@ -107,7 +112,20 @@
         </div>
     {% endif %}
 
-    {% if tasks | length > 0 %}
+    {% if days | length > 0 %}
+        {% for day in days %}
+            <div class="section-title">{{ day.date ?? 'Dzień' }}</div>
+            {% if (day.checklists ?? []) | length > 0 %}
+                {% for checklist in day.checklists ?? [] %}
+                    {% for t in checklist.tasks ?? [] %}
+                        {% include 'checklist/_task_item.twig' %}
+                    {% endfor %}
+                {% endfor %}
+            {% else %}
+                <div class="empty-state"><p class="mb-0">Brak zadań dla tego dnia.</p></div>
+            {% endif %}
+        {% endfor %}
+    {% elseif tasks | length > 0 %}
         {% set mandatory_tasks = tasks | filter(t => t.is_mandatory) %}
         {% set optional_tasks = tasks | filter(t => not t.is_mandatory) %}
         {% if mandatory_tasks | length > 0 %}
@@ -130,5 +148,20 @@ const shopChecklistSkeleton = document.getElementById('shop-checklists-skeleton'
 const shopChecklistContent = document.getElementById('shop-checklists-content');
 if (shopChecklistSkeleton) shopChecklistSkeleton.style.display = 'none';
 if (shopChecklistContent) shopChecklistContent.style.display = '';
+document.querySelectorAll('.review-validate').forEach((button) => button.addEventListener('click', async () => {
+    try {
+        const response = await fetch('{{ ROOT }}/checklists/shops/{{ shop_id }}/reviews/' + button.dataset.reviewId + '/validate', {
+            method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'validated=true'
+        });
+        if (response.ok) {
+            window.location.reload();
+            return;
+        }
+        const payload = await response.json().catch(() => ({}));
+        window.alert(payload.error || 'Nie udało się zwalidować recenzji.');
+    } catch (_) {
+        window.alert('Nie udało się połączyć z serwerem.');
+    }
+}));
 </script>
 {% endblock %}

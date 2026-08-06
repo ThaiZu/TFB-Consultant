@@ -1,0 +1,80 @@
+ClaimServiceTest: PASS
+ClaimRepositoryTest: PASS
+ClaimControllerIntegrationTest: PASS
+ChecklistIntegrationTest: PASS
+MonthlyPnlIntegrationTest: PASS
+ShopListPnlIntegrationTest: PASS
+ApiClientCacheTest: PASS
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Checklist/ChecklistController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Claim/ClaimController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Dashboard/DashboardController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Repositories/Checklist/ChecklistRepository.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Repositories/Claim/ClaimRepository.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Services/Checklist/ChecklistService.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Services/Claim/ClaimService.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Bootstrap/Routes/Checklist/ChecklistRoutes.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Bootstrap/Routes/Dashboard/DashboardRoutes.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Container/Container.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Http/ApiClient.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in tests/Unit/Claim/ClaimServiceTest.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in tests/run.php.
+The file will have its original line endings in your working directory
+No syntax errors detected in src/app/Http/Controllers/Checklist/ChecklistController.php
+No syntax errors detected in src/app/Http/Controllers/Claim/ClaimController.php
+No syntax errors detected in src/app/Http/Controllers/Dashboard/DashboardController.php
+No syntax errors detected in src/app/Repositories/Checklist/ChecklistRepository.php
+No syntax errors detected in src/app/Repositories/Claim/ClaimRepository.php
+No syntax errors detected in src/app/Services/Checklist/ChecklistService.php
+No syntax errors detected in src/app/Services/Claim/ClaimService.php
+No syntax errors detected in src/core/Bootstrap/Routes/Checklist/ChecklistRoutes.php
+No syntax errors detected in src/core/Bootstrap/Routes/Dashboard/DashboardRoutes.php
+No syntax errors detected in src/core/Container/Container.php
+No syntax errors detected in src/core/Http/ApiClient.php
+No syntax errors detected in tests/Unit/Claim/ClaimServiceTest.php
+No syntax errors detected in tests/run.php
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Checklist/ChecklistController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Claim/ClaimController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Http/Controllers/Dashboard/DashboardController.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Repositories/Checklist/ChecklistRepository.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Repositories/Claim/ClaimRepository.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Services/Checklist/ChecklistService.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Services/Claim/ClaimService.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Views/checklist/_task_item.twig.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Views/checklist/shop_tasks.twig.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Views/claim/index.twig.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/app/Views/shop/list.twig.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Bootstrap/Routes/Checklist/ChecklistRoutes.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Bootstrap/Routes/Dashboard/DashboardRoutes.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Container/Container.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in src/core/Http/ApiClient.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in tests/Unit/Claim/ClaimServiceTest.php.
+The file will have its original line endings in your working directory
+warning: LF will be replaced by CRLF in tests/run.php.
+The file will have its original line endings in your working directory

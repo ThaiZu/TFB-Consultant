@@ -1,0 +1,196 @@
+{
+  "decision": "NEEDS_FIXES",
+  "summary": "lane-01-scope: Znaleziono dwie regresje w aktywnych ścieżkach reklamacji i cache HTTP. | lane-02-cache: W obsłudze rewalidacji 304 brakuje respektowania Cache-Control: no-store, przez co odpowiedź oznaczona jako nieprzechowywalna może pozostać w cache i zostać zwrócona bez requestu. | lane-03-errors: Dwie aktywne ścieżki nadal ukrywają błędy API jako brak danych lub brak reakcji widoku. | lane-04-ui: Wykryto 3 regresje w powierzonym torze: brak powrotu z widoku all do konkretnego sklepu, brak komunikatu dla pustego dnia oraz niewidoczne błędy walidacji recenzji. | lane-05-tests: tests/run.php ładuje i uruchamia wszystkie 7 zestawów testowych. Wymagane scenariusze przechodzą przez aktywne kontrolery, a testy widoków renderują Twig; nie znaleziono regresji w powierzonym torze. | lane-06-report: docs/task-12-consultant-final-integration.md jest niepełnym, rozbieżnym duplikatem raportu końcowego: pomija aktywny tor T11 oraz część migracji T5b. | lane-07-regression: Wykryto jedną bezpośrednią regresję aktywnego ekranu pojedynczego sklepu: nawigacja daty checklisty przestała działać po przejściu na zakres T9. Nie znaleziono sekretów, plików .env ani produkcyjnych requestów w dodanym kodzie/testach.",
+  "findings": [
+    {
+      "id": "DOC-12-001",
+      "severity": "MEDIUM",
+      "file": "docs/task-12-consultant-final-integration.md",
+      "line": 7,
+      "description": "Raport nie dokumentuje aktywnego ekranu T11 (network tasks): endpointu, liczby requestów, usuniętego fan-outu ani obsługi pustych danych/błędów. Pomija też migrację wejścia P&L z listy sklepów i usunięcie per-card loadera. To narusza wymóg pełnego wykazu usuniętych obejść i liczby requestów, a równoległy plik raportu podaje odmienne informacje.",
+      "evidence": "Wiersz 7 zaczyna od T9, a sekcja „Removed” w linii 39 nie wymienia network-task fan-outu ani per-card P&L. Aktywny ChecklistController::index() wywołuje T11 przez ChecklistService::getNetworkTasksRanking() i ChecklistRepository::getNetworkTasksRanking(); test ChecklistIntegrationTest::networkTasksUseOneT11RequestWithoutFanOut potwierdza 1 request. docs/consultant-panel-final-integration.md:7 i :42 zawiera brakujące pozycje, więc oba raporty są rozbieżne.",
+      "reproduction": "Uruchom `php tests/run.php`, następnie porównaj `docs/task-12-consultant-final-integration.md` z `docs/consultant-panel-final-integration.md`. Testy T11 i ShopListPnlIntegrationTest przechodzą, lecz pierwszy raport nie zawiera ich torów ani odpowiadających im usuniętych obejść.",
+      "expected_behavior": "Raport końcowy powinien jednoznacznie wymieniać wszystkie aktywne migracje, w tym T11 i oba wejścia T5b, wraz z endpointami przed/po, request-count i usuniętymi obejściami.",
+      "recommendation": "Utrzymuj jeden kanoniczny raport pod wymaganą ścieżką docs/consultant-panel-final-integration.md albo zsynchronizuj/usuń docs/task-12-consultant-final-integration.md, aby nie pozostawiał sprzecznej, niepełnej inwentaryzacji.",
+      "source_lane": "lane-06-report"
+    },
+    {
+      "id": "REG-001",
+      "severity": "MEDIUM",
+      "file": "src/app/Http/Controllers/Checklist/ChecklistController.php",
+      "line": 113,
+      "description": "Aktywny widok checklisty sklepu nadal generuje linki i picker z parametrem `date`, ale `resolveRange()` odczytuje wyłącznie `from` i `to`. W efekcie kliknięcie poprzedniego/następnego dnia albo wybór daty zawsze pobiera domyślnie bieżący dzień, zamiast wskazanego dnia.",
+      "evidence": "Widok tworzy URL `?date={{ prev_date }}` i picker przekierowuje do `?date=` w src/app/Views/checklist/shop_tasks.twig:18-22. Kontroler w src/app/Http/Controllers/Checklist/ChecklistController.php:113-116 używa tylko `$_GET['from']` oraz `$_GET['to']`; gdy ich nie ma, oba otrzymują `resolveDate()`, które dla nieobecnego `date` zwraca dzisiaj.",
+      "reproduction": "Otwórz `/checklists/shops/7/tasks?date=2026-07-01` lub na ekranie kliknij strzałkę „wstecz”. Żądanie T9 zostanie wysłane z `from=<dzisiaj>&to=<dzisiaj>`, a nie z `2026-07-01`; nagłówek i lista pokażą bieżący dzień.",
+      "expected_behavior": "Dotychczasowa nawigacja pojedynczym dniem powinna nadal pobierać i wyświetlać wybraną datę, mapując parametr `date` na jednodniowy zakres, gdy `from`/`to` nie zostały podane.",
+      "recommendation": "Zachowaj kompatybilność z `date` w `resolveRange()` albo zmień wszystkie kontrolki widoku na `from`/`to`; dodaj test kontrolera dla `?date=...`, który sprawdza jeden request T9 z równymi parametrami `from` i `to`.",
+      "source_lane": "lane-07-regression"
+    },
+    {
+      "id": "AUD-001",
+      "severity": "MEDIUM",
+      "file": "src/app/Http/Controllers/Claim/ClaimController.php",
+      "line": 35,
+      "description": "Widok reklamacji dla `shop_id=all` nie umożliwia przejścia z powrotem do konkretnego sklepu.",
+      "evidence": "Kontroler w gałęzi `all` ustawia `$shops = []`; Twig w `src/app/Views/claim/index.twig:102` renderuje wówczas wyłącznie listę reklamacji i omija formularz z selektorem sklepów, który znajduje się dopiero w gałęzi od linii 121.",
+      "reproduction": "Wejdź na `/claims?shop_id=all`. Po załadowaniu widoku nie ma selektora sklepów ani linku do widoku konkretnego sklepu.",
+      "expected_behavior": "Widok all powinien zachować drogę powrotu do wybranego konkretnego sklepu bez przywracania fan-outu.",
+      "recommendation": "Przekaż do widoku dane wymagane przez selektor z odpowiedzi zbiorczej albo zapewnij równoważną nawigację do konkretnego sklepu.",
+      "source_lane": "lane-04-ui"
+    },
+    {
+      "id": "AUD-002",
+      "severity": "MEDIUM",
+      "file": "src/app/Views/checklist/shop_tasks.twig",
+      "line": 111,
+      "description": "Pusty dzień z odpowiedzi T9 nie wyświetla stanu pustego dnia.",
+      "evidence": "Jeżeli API zwróci `days` z elementem `{date, checklists: []}`, warunek `days | length > 0` wybiera gałąź z liniami 111–119. Pętle nie generują żadnej treści, a stan „Brak zadań dla tego dnia.” z linii 131–132 nie jest osiągalny. Test `ChecklistIntegrationTest` sprawdza przekazanie pustego dnia, ale nie jego renderowanie.",
+      "reproduction": "Otwórz `/checklists/shops/7/tasks?date=2026-07-01`, gdy T9 zwraca jeden dzień z pustym `checklists`. Ekran pokazuje jedynie datę, bez komunikatu o braku zadań.",
+      "expected_behavior": "Dla pustego dnia ekran pojedynczego sklepu powinien jasno prezentować stan braku zadań, tak jak przed migracją na zakres T9.",
+      "recommendation": "W gałęzi `days` renderuj pusty stan dla dnia bez zadań i dodaj test renderowania pojedynczego pustego dnia.",
+      "source_lane": "lane-04-ui"
+    },
+    {
+      "id": "T9-ERROR-VIEW",
+      "severity": "MEDIUM",
+      "file": "src/app/Views/checklist/shop_tasks.twig",
+      "line": 131,
+      "description": "Ekran T9 nie wyświetla błędów przekazanych przez kontroler, więc 422/403/404/5xx i błąd transportowy są nierozróżnialne od pustego dnia.",
+      "evidence": "ChecklistController::shopTasks dodaje data.error do errors (linie 37-40), ale szablon nie renderuje errors; przy pustych days zawsze pokazuje „Brak zadań dla tego dnia.” (linia 131).",
+      "reproduction": "Zwróć z GET /consultant/shops/7/checklists/progress?from=2026-07-01&to=2026-07-01 status 403 z description, a następnie otwórz ekran zadań sklepu. Kontroler przekazuje days: [], lecz widok pokazuje zwykły empty state bez komunikatu błędu.",
+      "expected_behavior": "Błąd HTTP/transportowy powinien być widoczny w widoku i odróżniony od prawidłowej pustej odpowiedzi.",
+      "recommendation": "Renderuj errors jako alert przed empty state i dodaj test widoku dla błędu transportowego oraz odpowiedzi 422/403/404/5xx.",
+      "source_lane": "lane-03-errors"
+    },
+    {
+      "id": "REVIEW-VALIDATION-ERROR-VIEW",
+      "severity": "MEDIUM",
+      "file": "src/app/Views/checklist/shop_tasks.twig",
+      "line": 143,
+      "description": "Walidacja recenzji zwraca poprawne statusy i JSON z komunikatem, ale frontend ignoruje każdą odpowiedź nie-2xx oraz odrzucone fetch, więc użytkownik nie otrzymuje komunikatu dla 422/403/404/5xx ani błędu transportowego.",
+      "evidence": "Kod JS wykonuje wyłącznie reload przy response.ok (linie 143-148) i nie odczytuje JSON error ani nie ma catch. Kontroler zwraca error oraz zachowuje status API (ChecklistController.php:98-100).",
+      "reproduction": "Kliknij przycisk .review-validate, gdy POST /checklists/shops/7/reviews/9/validate zwróci 403 z JSON {\"success\":false,\"error\":\"forbidden\"}, albo zasymuluj błąd sieci. Strona nie odświeża się i nie pokazuje żadnej informacji.",
+      "expected_behavior": "Widok powinien wyświetlić komunikat zwrócony przez endpoint dla błędów walidacji i HTTP oraz komunikat połączenia dla błędu transportowego.",
+      "recommendation": "Obsłuż response.ok=false przez odczyt JSON i pokazanie alertu; dodaj catch dla fetch oraz test zachowania klienta dla 422/403/404/5xx i błędu transportowego.",
+      "source_lane": "lane-03-errors"
+    },
+    {
+      "id": "AUD-003",
+      "severity": "MEDIUM",
+      "file": "src/app/Views/checklist/shop_tasks.twig",
+      "line": 143,
+      "description": "Błędy walidacji zwrócone przez API są niewidoczne dla użytkownika.",
+      "evidence": "Obsługa kliknięcia reaguje wyłącznie na `response.ok` przez przeładowanie strony (linia 147). Dla 403, 404, 422 i błędu transportowego nie odczytuje odpowiedzi ani nie pokazuje komunikatu, mimo że kontroler zwraca JSON z `error` w `ChecklistController.php:98-100`.",
+      "reproduction": "Na niezwalidowanej recenzji kliknij „Waliduj”, gdy API zwraca 422 lub 403. Żaden komunikat nie pojawia się i widok pozostaje bez zmian.",
+      "expected_behavior": "Błąd walidacji lub transportu powinien być widoczny w aktywnym widoku panelu.",
+      "recommendation": "Obsłuż odpowiedzi nie-2xx oraz wyjątki `fetch`, wyświetlając komunikat API/fallback; dodaj test interakcji widoku dla błędu walidacji.",
+      "source_lane": "lane-04-ui"
+    },
+    {
+      "id": "F1",
+      "severity": "MEDIUM",
+      "file": "src/app/Views/claim/index.twig",
+      "line": 102,
+      "description": "Widok reklamacji dla zakresu `all` usuwa aktywną nawigację/filtry oraz szczegóły reklamacji, w tym linki do załączników.",
+      "evidence": "Kontroler dla `/claims?shop_id=all` celowo przekazuje `shops = []` (ClaimController.php:29-35), a gałąź szablonu `selected_shop_id == 'all'` renderuje wyłącznie klucz reklamacji i nazwę sklepu (linie 102-114). Formularz wyboru sklepu/statusu oraz pełna karta z linkiem `/claims/attachments/{id}/preview` występują tylko w gałęzi od linii 121.",
+      "reproduction": "Otwórz `/claims`, wybierz „Wszystkie sklepy”, gdy odpowiedź batch zawiera reklamację z załącznikiem. Po przejściu na `/claims?shop_id=all&status=NEW` nie ma selektora umożliwiającego powrót do pojedynczego sklepu lub zmianę statusu, ani linku do załącznika/danych pełnej reklamacji.",
+      "expected_behavior": "Zakres `all` ma używać jednego endpointu zbiorczego, bez utraty nawigacji i istniejącej funkcjonalności widoku reklamacji.",
+      "recommendation": "Pozostaw formularz filtrów oraz pełne renderowanie kart także dla `all`; nie pobieraj listy sklepów tylko po to, aby wyrenderować dane batch, jeśli kontrolka nie może być bez niej utrzymana.",
+      "source_lane": "lane-01-scope"
+    },
+    {
+      "id": "F2",
+      "severity": "MEDIUM",
+      "file": "src/core/Http/ApiClient.php",
+      "line": 64,
+      "description": "Odpowiedź `304` z `Cache-Control: no-store` pozostaje w cache i może zostać zwrócona później bez requestu, mimo dyrektywy serwera.",
+      "evidence": "Dla `304` kod zawsze aktualizuje i zapisuje wpis w cache (linie 64-69). Nie usuwa go, gdy `cache-control` zawiera `no-store`. Następne wywołanie spełnia warunek świeżego wpisu z linii 55, który wyklucza wyłącznie `no-cache`, i zwraca zapisane body. Test `noStoreDoesNotPersist` obejmuje wyłącznie odpowiedź 200, nie wariant 304.",
+      "reproduction": "W tej samej sesji wywołaj dowolny aktywny GET, np. `/checklists?date=2026-07-02`: 1) API zwraca `200`, `ETag: v1`, `Cache-Control: max-age=0`; 2) kolejny GET zwraca `304`, `Cache-Control: no-store`; 3) trzeci GET zostaje obsłużony z lokalnego cache bez żądania HTTP.",
+      "expected_behavior": "Po odpowiedzi z `Cache-Control: no-store` klient nie może utrzymywać ani ponownie używać zapisanego body; kolejne GET musi wykonać request.",
+      "recommendation": "W obsłudze 304 usuń wpis, gdy efektywny `Cache-Control` zawiera `no-store`, oraz dodaj test 200+ETag → 304+no-store → kolejny GET.",
+      "source_lane": "lane-01-scope"
+    },
+    {
+      "id": "CACHE-001",
+      "severity": "MEDIUM",
+      "file": "src/core/Http/ApiClient.php",
+      "line": 64,
+      "description": "Ścieżka 304 zawsze zapisuje istniejący wpis do store, także gdy odpowiedź rewalidacyjna zawiera Cache-Control: no-store. Następne wywołanie może uznać taki wpis za świeży i zwrócić zapisane dane bez HTTP.",
+      "evidence": "Linie 64–69 bezwarunkowo wywołują cacheStore->put(). Warunek szybkiego zwrotu w linii 55 sprawdza wyłącznie no-cache oraz expires_at, nie no-store. Ochrona przed no-store istnieje tylko dla odpowiedzi 200 (linie 75–82). Obecny test no-store w tests/Unit/Http/ApiClientCacheTest.php:53–56 obejmuje wyłącznie 200.",
+      "reproduction": "1. GET /resource zwraca 200 z ETag: v1 oraz Cache-Control: max-age=0 i body v1. 2. Kolejny GET wysyła If-None-Match: v1 i otrzymuje 304 z Cache-Control: no-store. 3. Trzeci GET w tej samej sekundzie zwraca lokalnie body v1, zamiast wykonać pełny GET; wpis po 304 ma domyślny TTL 60 s.",
+      "expected_behavior": "Po 304 z no-store klient nie może przechowywać ani wykorzystywać poprzedniego body; powinien usunąć wpis. Kolejne GET musi wykonać request bez użycia cache.",
+      "recommendation": "W gałęzi 304 wykryj no-store i usuń wpis zamiast go zapisywać. Dodaj test sekwencji 200 z ETag → 304 no-store → GET, asercję braku wpisu i trzech requestów.",
+      "source_lane": "lane-02-cache"
+    }
+  ],
+  "tests": [
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie zarejestrowane testy przeszły, ale nie pokrywają renderowania pełnego widoku `all` ani `304 Cache-Control: no-store`."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie testy, w tym ApiClientCacheTest, przeszły."
+    },
+    {
+      "command": "php -l src/core/Http/ApiClient.php && php -l src/core/Http/SessionHttpCacheStore.php",
+      "status": "PASS",
+      "details": "Brak błędów składni."
+    },
+    {
+      "command": "git diff --check a2393efabb203a94793dd5788d74d348ddee14d6",
+      "status": "PASS",
+      "details": "Brak błędów whitespace."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie zarejestrowane testy panelu przeszły."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie 7 zarejestrowanych zestawów testów przeszło."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie zestawy PASS: ClaimService, ClaimRepository, ClaimControllerIntegration, ChecklistIntegration, MonthlyPnlIntegration, ShopListPnlIntegration i ApiClientCache."
+    },
+    {
+      "command": "find tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l",
+      "status": "PASS",
+      "details": "Brak błędów składni we wszystkich plikach PHP testów."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "Wszystkie testy uruchomione przez runner przeszły, w tym ChecklistIntegrationTest, MonthlyPnlIntegrationTest, ShopListPnlIntegrationTest i ApiClientCacheTest."
+    },
+    {
+      "command": "git diff --check a2393efabb203a94793dd5788d74d348ddee14d6",
+      "status": "PASS",
+      "details": "Brak błędów whitespace."
+    },
+    {
+      "command": "php tests/run.php",
+      "status": "PASS",
+      "details": "ClaimServiceTest, ClaimRepositoryTest, ClaimControllerIntegrationTest, ChecklistIntegrationTest, MonthlyPnlIntegrationTest, ShopListPnlIntegrationTest i ApiClientCacheTest zakończone powodzeniem."
+    },
+    {
+      "command": "Skan diffu i plików nieśledzonych pod kątem .env, kluczy prywatnych oraz typowych sekretów",
+      "status": "PASS",
+      "details": "Nie znaleziono dodanych sekretów ani plików środowiskowych."
+    }
+  ],
+  "residual_risks": [],
+  "coverage": {
+    "routes_in_scope": 0,
+    "documented": 0,
+    "missing": 10,
+    "extra": 0,
+    "unresolved": 0
+  }
+}

@@ -10,5 +10,10 @@ return function(RouteCollector $r) {
         'method'     => 'index'
     ]);
 
+    $r->addRoute('GET', '/dashboard/pnl', [
+        'controller' => DashboardController::class,
+        'method'     => 'monthlyPnl'
+    ]);
+
 };
 

@@ -3,7 +3,7 @@
 use App\Consultant\app\Http\Controllers\Dashboard\DashboardController;
 use FastRoute\RouteCollector;
 
-return function(RouteCollector $r) {
+return function (RouteCollector $r) {
 
     $r->addRoute('GET', '/dashboard', [
         'controller' => DashboardController::class,
@@ -15,5 +15,10 @@ return function(RouteCollector $r) {
         'method'     => 'monthlyPnl'
     ]);
 
-};
+    // Page de chargement post-login : préchauffe le cache API en parallèle.
+    $r->addRoute('GET', '/loading', [
+        'controller' => DashboardController::class,
+        'method'     => 'loading'
+    ]);
 
+};

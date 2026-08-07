@@ -1,0 +1,53 @@
+{# « Ce qui manque » — le premier bloc de l'accueil.
+
+   L'écran comptait ce qu'il y avait à valider ; sur les données réelles ce
+   compteur vaut zéro parce que les tâches n'ont pas été faites. On montre donc
+   le manque, et rien d'autre : UN constat, qui mène au classement.
+
+   Le détail par boutique et le raccourci « À évaluer » ont été retirés après
+   essai sur données réelles — trois lignes à 0 % se répétant mot pour mot ne
+   disaient rien de plus que le total. Le service continue de les calculer
+   (même charge réseau, même agrégation) : le tableau de bord CEO les attend.
+
+   Attend `shortfall` (NetworkShortfallService::monthToDate). #}
+{# Les macros et les noms de mois sont importés ICI plutôt qu'hérités du
+   gabarit appelant : une vue qui ne fonctionne que sous un seul parent est une
+   vue qu'on casse en la déplaçant. #}
+{% import "components/_icons.twig" as icons %}
+{% set moisnoms = mn|default(translations.month_names ?? ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre']) %}
+
+{% set sf = shortfall|default({}) %}
+{% if sf.planned is defined and sf.planned > 0 %}
+    {# Le mois qui vient de commencer ne dit rien : le service bascule alors sur
+       une fenêtre roulante, et l'étiquette doit suivre — annoncer « Août » le
+       2 août pour parler des trente derniers jours serait un chiffre juste
+       sous un titre faux. #}
+    {% set mois = (sf.period ?? 'month') == 'rolling'
+        ? (sf.from|date('d/m')) ~ ' → ' ~ (sf.to|date('d/m'))
+        : moisnoms[sf.to|date('n') - 1]|default('')|capitalize %}
+
+    <a href="{{ ROOT }}/checklists?date={{ date }}" class="sf-hero">
+        <div class="sf-hero-top">
+            <span class="sf-eyebrow">{{ translations.shortfall_title ?? 'Ce qui manque — réseau' }}</span>
+            <span class="sf-chip">{{ mois }}</span>
+        </div>
+        <div class="sf-big">
+            {{ sf.done }}<span class="sf-big-s"> / {{ sf.planned }} {{ translations.tasks_done_suffix ?? 'tâches faites' }}</span>
+        </div>
+        <div class="sf-sub">
+            {% if sf.missing > 0 %}
+                {{ sf.missing }} {{ translations.shortfall_not_done ?? 'tâches prévues n’ont pas été réalisées.' }}
+            {% else %}
+                {{ translations.shortfall_all_done ?? 'Tout ce qui était prévu a été réalisé.' }}
+            {% endif %}
+            {# Dire sur quoi on parle. Un mois lu à moitié qui s'annonce comme un
+               mois entier est un chiffre faux, pas un chiffre partiel. #}
+            {% if sf.days_missing > 0 %}
+                <br>{{ translations.shortfall_window ?? 'Sur' }} {{ sf.days_covered }}
+                {{ translations.shortfall_days_known ?? 'jours connus de la période' }}
+                ({{ sf.days_missing }} {{ translations.shortfall_days_missing ?? 'encore à lire' }}).
+            {% endif %}
+        </div>
+    </a>
+
+{% endif %}

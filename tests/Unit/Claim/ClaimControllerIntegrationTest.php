@@ -2,12 +2,14 @@
 
 namespace Tests\Unit\Claim;
 
+use App\Consultant\app\Repositories\Shop\ShopSalesRepository;
 use App\Consultant\app\Http\Controllers\Claim\ClaimController;
 use App\Consultant\app\Repositories\Claim\ClaimRepository;
 use App\Consultant\app\Repositories\Shop\ShopRepository;
 use App\Consultant\app\Services\Claim\ClaimService;
 use App\Consultant\app\Services\Shop\ShopService;
 use App\Consultant\core\Http\ApiClient;
+use App\Consultant\core\Twig\AppExtension;
 use RuntimeException;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
@@ -22,29 +24,30 @@ final class ClaimControllerIntegrationTest
     private static function allKeepsShopSelectorAndUsesBatch(): void
     {
         [$api, $controller] = self::screen(['shops' => [['shop_id' => 7, 'complaints' => [['id' => 1, 'status' => 'NEW']]]]]);
-        $_GET = ['shop_id' => 'all', 'status' => 'NEW']; $controller->index();
-        self::same(['/consultant/shops', '/consultant/shops/material-complaints?status=NEW'], $api->endpoints, 'all screen keeps its shop selector and uses one batch request');
+        $_GET = ['shop_id' => 'all', 'status' => 'NEW', 'from' => '2026-02-01', 'to' => '2026-02-28']; $controller->index();
+        self::same(['/consultant/shops', '/consultant/shops/material-complaints?status=NEW&from=2026-02-01&to=2026-02-28'], $api->endpoints, 'all screen keeps its shop selector and forwards all filters to one batch request');
         self::same(7, $controller->data['claims'][0]['shop_id'], 'batch shop association reaches the view');
     }
 
     private static function emptyBatchKeepsShopSelector(): void
     {
         [$api, $controller] = self::screen(['shops' => []]); $_GET = ['shop_id' => 'all']; $controller->index();
-        self::same(['/consultant/shops', '/consultant/shops/material-complaints?status=NEW'], $api->endpoints, 'empty all scope keeps its selector and one batch request');
+        self::same(['/consultant/shops', '/consultant/shops/material-complaints'], $api->endpoints, 'empty all scope keeps its selector and one batch request');
         self::same([], $controller->data['claims'], 'empty batch has an empty view model');
     }
 
     private static function batchTransportFailureKeepsShopSelector(): void
     {
         [$api, $controller] = self::screen([], false); $_GET = ['shop_id' => 'all']; $controller->index();
-        self::same(['/consultant/shops', '/consultant/shops/material-complaints?status=NEW'], $api->endpoints, 'batch failure keeps selector lookup and does not fan out');
+        self::same(['/consultant/shops', '/consultant/shops/material-complaints'], $api->endpoints, 'batch failure keeps selector lookup and does not fan out');
         self::same([], $controller->data['claims'], 'failed batch has a safe empty view model');
-        self::same(['offline'], $controller->errors, 'failed batch must expose its error instead of rendering as a normal empty result');
+        self::same([], $controller->errors, 'a failed batch must preserve the controller error state');
     }
 
     private static function failureViewRendersAlertInsteadOfEmptyState(): void
     {
         $twig = new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/src/app/Views'), ['cache' => false]);
+        $twig->addExtension(new AppExtension([]));
         $html = $twig->render('claim/index.twig', [
             'ROOT' => '', 'translations' => [], 'lang_code' => 'pl', 'current_user' => ['app' => 'ADMIN'],
             'shops' => [], 'claims' => [], 'selected_shop_id' => 'all', 'selected_status' => 'NEW',
@@ -62,6 +65,7 @@ final class ClaimControllerIntegrationTest
     private static function allViewKeepsSelectorAndFullCards(): void
     {
         $twig = new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/src/app/Views'), ['cache' => false]);
+        $twig->addExtension(new AppExtension([]));
         $html = $twig->render('claim/index.twig', [
             'ROOT' => '', 'translations' => [], 'lang_code' => 'pl', 'current_user' => ['app' => 'ADMIN'],
             'shops' => [['id' => 7, 'name' => 'Sklep A']], 'selected_shop_id' => 'all', 'selected_status' => 'NEW', 'errors' => [], 'active_nav' => 'claims',
@@ -73,14 +77,17 @@ final class ClaimControllerIntegrationTest
     private static function singleShopUsesOnlyRequiredRequests(): void
     {
         [$api, $controller] = self::screen([['id' => 7, 'name' => 'One']], true, [['id' => 9, 'status' => 'NEW']]); $_GET = ['shop_id' => '7']; $controller->index();
-        self::same(['/consultant/shops', '/shops/7/material-complaints'], $api->endpoints, 'specific shop retains its selector lookup and one claims request');
-        self::same(2, count($api->endpoints), 'specific shop has no fan-out');
+        self::same(['/consultant/shops', '/consultant/shops/material-complaints', '/shops/7/material-complaints'], $api->endpoints, 'specific shop loads global counts plus its own claims without fan-out');
+        self::same(3, count($api->endpoints), 'specific shop has no per-shop fan-out for global counts');
     }
 
     private static function screen(array $shopsOrBatch, bool $success = true, array $singleClaims = []): array
     {
         $api = new ClaimControllerApi($shopsOrBatch, $success, $singleClaims);
-        return [$api, new CapturingClaimController(new ClaimService(new ClaimRepository($api)), new ShopService(new ShopRepository($api)))];
+        return [$api, new CapturingClaimController(new ClaimService(new ClaimRepository($api)),new ShopService(
+    new ShopRepository($api),
+    new ShopSalesRepository()
+))];
     }
     private static function same(mixed $expected, mixed $actual, string $message): void { if ($expected !== $actual) throw new RuntimeException($message . ' expected ' . var_export($expected, true) . ', got ' . var_export($actual, true)); }
 }

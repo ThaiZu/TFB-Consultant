@@ -1,17 +1,8 @@
-/* /consultant/sw.js */
-const VERSION = "v1.0.0";
+/* /pwa_consultant/sw.js */
+const VERSION = "v1.4.0";
 const STATIC_CACHE = `static-${VERSION}`;
-const RUNTIME_CACHE = `runtime-${VERSION}`;
-
-const PRECACHE_URLS = [
-    "/consultant/",
-    "/consultant/assets/mazer/vendors/bootstrap-icons/bootstrap-icons.css",
-];
 
 self.addEventListener("install", (event) => {
-    event.waitUntil(
-        caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS))
-    );
     self.skipWaiting();
 });
 
@@ -20,7 +11,7 @@ self.addEventListener("activate", (event) => {
         const keys = await caches.keys();
         await Promise.all(
             keys
-                .filter((k) => ![STATIC_CACHE, RUNTIME_CACHE].includes(k))
+                .filter((k) => k !== STATIC_CACHE)
                 .map((k) => caches.delete(k))
         );
         await self.clients.claim();
@@ -33,7 +24,7 @@ function isGET(req) {
 
 function isStaticAsset(url) {
     return (
-        url.pathname.startsWith("/consultant/assets/") ||
+        url.pathname.startsWith("/pwa_consultant/assets/") ||
         url.pathname.endsWith(".css") ||
         url.pathname.endsWith(".js") ||
         url.pathname.endsWith(".png") ||
@@ -43,15 +34,16 @@ function isStaticAsset(url) {
         url.pathname.endsWith(".webp") ||
         url.pathname.endsWith(".woff2") ||
         url.pathname.endsWith(".woff") ||
-        url.pathname.endsWith(".ttf")
+        url.pathname.endsWith(".ttf") ||
+        url.pathname.endsWith(".webmanifest")
     );
 }
 
-function isApiGET(url) {
-    return (
-        url.pathname.startsWith("/consultant/api-proxy") ||
-        url.pathname.startsWith("/api/")
-    );
+// Asset "immuable" : son URL porte une version (?v=mtime) qui change à chaque
+// déploiement → on peut le servir depuis le cache SANS jamais le re-télécharger
+// (contrairement au stale-while-revalidate qui re-fetchait à chaque visite).
+function isVersionedAsset(url) {
+    return url.searchParams.has("v");
 }
 
 self.addEventListener("fetch", (event) => {
@@ -63,62 +55,63 @@ self.addEventListener("fetch", (event) => {
     const isSameOrigin = url.origin === self.location.origin;
     const isGoogleFonts = url.origin.includes("fonts.googleapis.com") || url.origin.includes("fonts.gstatic.com");
 
-    // 1) Cache-first dla statycznych assetów
+    // 1) Stale-while-revalidate dla statycznych assetów : on sert le
+    //    cache tout de suite MAIS on re-télécharge en arrière-plan → une
+    //    mise à jour CSS/JS arrive au rechargement suivant (le cache-first
+    //    pur gardait les anciens styles pour toujours).
     if (isSameOrigin && isStaticAsset(url)) {
-        event.respondWith((async () => {
-            const cached = await caches.match(req);
-            if (cached) return cached;
-            const res = await fetch(req);
-            const cache = await caches.open(RUNTIME_CACHE);
-            cache.put(req, res.clone());
-            return res;
-        })());
-        return;
-    }
-
-    // 2) Network-first dla GET z API (świeże dane)
-    if (isSameOrigin && isApiGET(url)) {
-        event.respondWith((async () => {
-            const cache = await caches.open(RUNTIME_CACHE);
-            try {
+        // a) Asset versionné (?v=…) → CACHE-FIRST immuable : servi depuis le
+        //    cache sans re-fetch. La nouvelle version arrive via une nouvelle
+        //    URL (?v change) au déploiement → aucune bande passante gaspillée
+        //    sur les gros bundles (app.css ~332 Ko, app.js ~172 Ko) à chaque
+        //    navigation.
+        if (isVersionedAsset(url)) {
+            event.respondWith((async () => {
+                const cache = await caches.open(STATIC_CACHE);
+                const cached = await cache.match(req);
+                if (cached) return cached;
                 const res = await fetch(req);
                 if (res && res.status === 200) cache.put(req, res.clone());
                 return res;
-            } catch (e) {
-                const cached = await cache.match(req);
-                if (cached) return cached;
-                return new Response(JSON.stringify({ error: "offline" }), {
-                    status: 503,
-                    headers: { "Content-Type": "application/json" }
-                });
-            }
+            })());
+            return;
+        }
+
+        // b) Asset non versionné → stale-while-revalidate (sert vite, met à jour
+        //    au chargement suivant).
+        event.respondWith((async () => {
+            const cache = await caches.open(STATIC_CACHE);
+            const cached = await cache.match(req);
+            const refresh = fetch(req).then((res) => {
+                if (res && res.status === 200) cache.put(req, res.clone());
+                return res;
+            }).catch(() => cached);
+            return cached || refresh;
         })());
         return;
     }
 
-    // 3) Fonty — runtime cache
+    // 2) Fonty — runtime cache
     if (isGoogleFonts) {
         event.respondWith((async () => {
             const cached = await caches.match(req);
             if (cached) return cached;
             const res = await fetch(req);
-            const cache = await caches.open(RUNTIME_CACHE);
+            const cache = await caches.open(STATIC_CACHE);
             cache.put(req, res.clone());
             return res;
         })());
         return;
     }
 
-    // 4) Domyślnie: network, fallback na cache, a przy nawigacji — offline page
+    // 3) HTML et API sont toujours lus depuis le réseau. Ne jamais les placer
+    //    dans Cache Storage : ils peuvent contenir des données d'un utilisateur.
     event.respondWith((async () => {
         try {
             return await fetch(req);
         } catch (e) {
-            const cached = await caches.match(req);
-            if (cached) return cached;
-
             if (req.mode === "navigate") {
-                return Response.redirect("/consultant/offline.html", 302);
+                return Response.redirect("/pwa_consultant/offline.html", 302);
             }
             throw e;
         }

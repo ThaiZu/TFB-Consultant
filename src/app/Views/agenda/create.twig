@@ -1,0 +1,354 @@
+{% extends "layouts/mobile_base.twig" %}
+{% import "components/_icons.twig" as icons %}
+{% set active_nav = 'agenda' %}
+{% set is_edit = edit is defined and edit %}
+{% block title %}{{ is_edit ? (translations.edit_visit ?? 'Modifier la visite') : (translations.plan_visit ?? 'Planifier une visite') }} — Consultant Panel{% endblock %}
+{% block page_title %}{{ is_edit ? (translations.edit_visit ?? 'Modifier la visite') : (translations.plan_visit ?? 'Planifier une visite') }}{% endblock %}
+
+{% block head %}
+<style>
+  .af { margin-bottom:14px; }
+  .af .fl { font-size:.66rem; font-weight:800; color:#7a7168; text-transform:uppercase; letter-spacing:.03em; margin-bottom:5px; }
+  .af input, .af select, .af textarea { width:100%; background:#fff; border:1.5px solid #e7ded2; border-radius:11px; padding:10px 12px; font-size:.85rem; color:#241f1c; font-family:inherit; }
+  .af textarea { min-height:64px; resize:vertical; }
+  /* min-width:0 : sans lui, les inputs en width:100% dans un flex débordent. */
+  .af .two { display:flex; gap:10px; } .af .two > div { flex:1 1 0; min-width:0; }
+  /* box-sizing : le padding ne doit pas ajouter à la largeur (débordement). */
+  .af input, .af select, .af textarea { max-width:100%; box-sizing:border-box; }
+  .lev-badge { flex-shrink:0; width:26px; height:26px; border-radius:7px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.78rem; font-weight:800; }
+  .st-ok { background:#2D7A3E; } .st-mid { background:#e67e22; } .st-bad { background:#c0182b; } .st-nd { background:#cfc7bb; color:#fff; }
+  /* Grille FIXE 3 × 2 : les six leviers TREFLO tiennent toujours dans le même
+     cadre. En flex-wrap, la longueur des noms décidait du nombre par ligne, et
+     la disposition changeait d'une boutique à l'autre. */
+  .treflo { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:8px; }
+  .treflo .tf { border:0; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  /* Le FOND porte la couleur OFFICIELLE du levier (inline, T R E F L O).
+     Le statut vs moyenne réseau vit dans une pastille BLANCHE : lisible sur
+     n'importe quelle couleur de fond (un liseré coloré serait illisible). */
+  .treflo .tf .sig {
+    font-style:normal; font-size:.62rem; font-weight:800; line-height:1;
+    background:#fff; border-radius:999px; padding:2px 5px; margin-left:2px;
+  }
+  .treflo .tf.sig-ok  .sig { color:#2D7A3E; }
+  .treflo .tf.sig-mid .sig { color:#e67e22; }
+  .treflo .tf.sig-bad .sig { color:#c0182b; }
+  .treflo .tf.sig-nd  { opacity:.72; }
+  .treflo .tf.sig-nd  .sig { color:#7a7168; }
+  /* Levier à travailler : liseré blanc interne (contraste sur tout fond). */
+  .treflo .tf.todo { box-shadow:0 0 0 2px rgba(255,255,255,.85) inset; }
+  .treflo .tf b { font-size:.74rem; }
+  .treflo .tf.picked { outline:2.5px solid #241f1c; outline-offset:2px; }
+  .lp-hint { font-size:.64rem; color:#9a9086; margin:4px 0 7px; line-height:1.4; }
+  /* Une cellule de la grille : lettre en haut, nom dessous, statut en coin.
+     Hauteur identique pour les six, quel que soit le nom. */
+  .treflo .tf {
+    position:relative; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:2px; min-height:52px; padding:7px 6px 6px;
+    font-size:.62rem; font-weight:800; color:#fff; border-radius:10px; text-align:center;
+    line-height:1.15; overflow:hidden;
+  }
+  .treflo .tf .nm { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+                    white-space:nowrap; opacity:.95; }
+  .treflo .tf .sig { position:absolute; top:4px; right:4px; margin-left:0; }
+  .note { background:#fff8ec; border:1px solid #f3e2c2; border-left:3px solid #e6a817; border-radius:10px; padding:10px 12px; font-size:.76rem; color:#7a5a12; line-height:1.45; margin:6px 0 14px; }
+  .send { background:#f6fbf7; border:1px solid #cfe7d5; border-radius:11px; padding:10px 12px; margin:6px 0 14px; }
+  .send.off { opacity:.45; }
+  .send .h { font-size:.7rem; font-weight:800; color:#2D7A3E; margin-bottom:5px; }
+  .send .l { font-size:.74rem; color:#4a5f4e; padding:2px 0; }
+  .shared { display:flex; align-items:center; gap:10px; background:#fff; border:1.5px solid #e7ded2; border-radius:11px; padding:10px 12px; }
+  .shared input { width:auto; }
+  /* Espace entre les deux cases (partage / rapport joint). */
+  .shared + .shared { margin-top:10px; }
+  .rep { display:flex; align-items:center; gap:9px; background:#faf7f2; border:1px solid #ece4d8; border-radius:11px; padding:9px 11px; }
+  .rep .ic { width:30px; height:34px; border-radius:5px; background:#8D1D2C; color:#fff; display:flex; align-items:center; justify-content:center; font-size:.55rem; font-weight:800; flex-shrink:0; }
+  .rep a { color:#8D1D2C; font-weight:800; font-size:.78rem; text-decoration:none; }
+  .subm { width:100%; background:#8D1D2C; color:#fff; border:0; border-radius:999px; padding:13px; font-size:.9rem; font-weight:800; }
+  .sechd { font-size:.64rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#8D1D2C; margin:16px 2px 9px; }
+  .surprise-note { display:none; background:#f3eaf6; border:1px solid #e2cdec; border-left:3px solid #8e44ad; border-radius:10px; padding:9px 12px; font-size:.75rem; color:#6c3483; margin:6px 0 12px; }
+
+  /* Actions de la visite ouverte — mêmes cibles tactiles que l'agenda :
+     44 px de haut, en grille, deux colonnes sur téléphone. */
+  .vis-acts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:7px; margin-bottom:14px; }
+  @media (min-width:560px) { .vis-acts { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+  .va { display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px;
+        padding:6px 8px; font-size:.72rem; font-weight:700; border-radius:11px; border:0;
+        text-decoration:none; text-align:center; line-height:1.2; width:100%;
+        box-sizing:border-box; min-width:0; -webkit-tap-highlight-color:transparent; }
+  .va:active { transform:scale(.97); }
+  .va-f { display:flex; min-width:0; }
+  .va.g { background:rgba(141,29,44,.09); color:#8D1D2C; }
+  .va.r { background:rgba(45,122,62,.12); color:#2D7A3E; }
+  .va.p { background:rgba(26,115,232,.12); color:#1a73e8; }
+  .va.e { background:#f1f3f5; color:#495057; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-content-loaded px-3 pb-4">
+
+  <a href="{{ ROOT }}/agenda" class="app-back-btn" style="margin-bottom:14px;">{{ icons.svg('chevron-left', 16) }}<span>{{ translations.back ?? 'Agenda' }}</span></a>
+
+  {# Actions de la visite. Elles encombraient chaque ligne de la liste du mois ;
+     leur place est ici, sur la visite qu'on a ouverte. #}
+  {% if is_edit %}
+    <div class="vis-acts">
+      <a class="va g" href="{{ ROOT }}/agenda/shop/{{ edit.id_shop }}">{{ icons.svg('store', 13) }} {{ translations.shop_agenda ?? 'Agenda boutique' }}</a>
+      <a class="va r" href="{{ ROOT }}/reports/view?type=month&scope={{ edit.id_shop }}" target="_blank">📄 {{ translations.report ?? 'Rapport' }}</a>
+      <a class="va p" href="{{ ROOT }}/agenda/visits/{{ edit.id }}/ics">📅 {{ translations.ics ?? 'Invitation (.ics)' }}</a>
+      {% if edit.status != 'cancelled' %}
+        <form method="POST" action="{{ ROOT }}/agenda/visits/{{ edit.id }}/status" class="va-f">
+          <input type="hidden" name="status" value="cancelled">
+          <input type="hidden" name="back" value="agenda">
+          <button type="submit" class="va e">⊘ {{ translations.cancel_visit ?? 'Annuler la visite' }}</button>
+        </form>
+      {% else %}
+        <form method="POST" action="{{ ROOT }}/agenda/visits/{{ edit.id }}/status" class="va-f">
+          <input type="hidden" name="status" value="planned">
+          <input type="hidden" name="back" value="agenda">
+          <button type="submit" class="va p">↺ {{ translations.restore_visit ?? 'Rétablir la visite' }}</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <form method="POST" action="{{ is_edit ? (ROOT ~ '/agenda/visits/' ~ edit.id ~ '/update') : (ROOT ~ '/agenda/visits') }}">
+    <div class="af">
+      <div class="fl">{{ translations.shop ?? 'Boutique' }}</div>
+      <select name="shop_id" required>
+        <option value="">—</option>
+        {% for s in shops %}
+          <option value="{{ s.id }}" {{ ((is_edit ? edit.id_shop : shop_id) == s.id) ? 'selected' : '' }}>{{ s.representative_name ?? s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="af">
+      <div class="fl">{{ translations.visit_type ?? 'Type de visite' }}</div>
+      <select name="type" id="visit-type">
+        {% for k, lbl in (types ?? {'surprise':'Surprise','development':'Développement','quality':'Qualité','other':'Autres'}) %}
+          <option value="{{ k }}" {{ ((is_edit ? edit.type : 'development') == k) ? 'selected' : '' }}>{{ translations['type_' ~ k] ?? lbl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="surprise-note" id="surprise-note">🙈 {{ translations.surprise_note ?? 'Visite surprise : non partagée au franchisé (aucun envoi).' }}</div>
+
+    <div class="af two">
+      <div><div class="fl">{{ translations.date ?? 'Date' }}</div><input type="date" name="date" value="{{ is_edit ? edit.date : date }}" required></div>
+      <div><div class="fl">{{ translations.time ?? 'Heure' }}</div><input type="time" name="time" value="{{ is_edit ? edit.time : '10:00' }}"></div>
+    </div>
+
+    {# ── Période de référence + résultats TREFLO (chargés automatiquement à
+       l'ouverture et à chaque changement de boutique ou de mois) ── #}
+    <div class="af" id="lever-block">
+      <div class="fl">{{ translations.lever_period ?? 'Période de référence des leviers' }}</div>
+      <input type="month" name="lever_period" id="lever-period" value="{{ lever_period ?? '' }}">
+      <div class="lp-hint">{{ translations.lever_period_hint ?? 'Cliquez un levier en ⚠ ou ● pour le marquer à travailler.' }}</div>
+      <div class="treflo" id="treflo-box">
+        {% for lev in levers %}
+          {% set res = lever_results[lev.key] ?? null %}
+          {% set st = res ? res.status : 'nd' %}
+          {# Fond = couleur OFFICIELLE du levier (T R E F L O) ; le statut est
+             porté par le liseré + la pastille ✓ / ⚠ / ● / ·. #}
+          <button type="button" class="tf sig-{{ st }} {{ (st == 'mid' or st == 'bad') ? 'todo' : '' }}"
+                  style="background:{{ (res.color ?? lev.color) ?: '#7a7168' }};"
+                  data-lever="{{ lev.key }}" data-status="{{ st }}" title="{{ lev.name }}">
+            <b>{{ lev.letter }}</b><span class="nm">{{ lev.name }}</span>
+            <i class="sig">{{ {'ok':'✓','mid':'⚠','bad':'●','nd':'·'}[st] ?? '·' }}</i>
+          </button>
+        {% endfor %}
+      </div>
+      <div class="lp-hint" id="lever-msg"></div>
+    </div>
+
+    {# ── Checklist liée à la visite ── #}
+    <div class="af">
+      <div class="fl">{{ translations.checklist_link ?? 'Checklist liée' }}</div>
+      <select name="id_checklist" id="checklist-sel">
+        <option value="">{{ translations.no_checklist ?? '— Aucune —' }}</option>
+        {% for c in checklists ?? [] %}
+          <option value="{{ c.id }}" {{ (is_edit and edit.id_checklist == c.id) ? 'selected' : '' }}>{{ c.name }}</option>
+        {% endfor %}
+        {# Checklist enregistrée mais absente de la liste du jour : on la garde. #}
+        {% if is_edit and edit.id_checklist and edit.checklist_name %}
+          {% set known = false %}
+          {% for c in checklists ?? [] %}{% if c.id == edit.id_checklist %}{% set known = true %}{% endif %}{% endfor %}
+          {% if not known %}<option value="{{ edit.id_checklist }}" selected>{{ edit.checklist_name }}</option>{% endif %}
+        {% endif %}
+      </select>
+      <input type="hidden" name="checklist_name" id="checklist-name" value="{{ is_edit ? (edit.checklist_name ?? '') : '' }}">
+      {% if is_edit and edit.id_checklist %}
+        <div class="rep" style="margin-top:7px;">
+          <span class="ic">✓</span>
+          <a href="{{ ROOT }}/checklists/shops/{{ is_edit ? edit.id_shop : shop_id }}/tasks" target="_blank">{{ translations.open_checklist ?? 'Ouvrir la checklist de la boutique' }} ↗</a>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="af">
+      <div class="fl">{{ translations.goal ?? 'But de la visite' }}</div>
+      <textarea name="goal" placeholder="{{ translations.goal_hint ?? 'Ex. Travailler les leviers en difficulté au dernier rapport…' }}">{{ is_edit ? edit.goal : '' }}</textarea>
+    </div>
+
+    {# ── Rapport lié (lien qui exécute le rapport de la boutique) ── #}
+    <div class="af" style="margin-top:14px;">
+      <div class="fl">{{ translations.report_ref ?? 'Rapport lié' }}</div>
+      <div class="rep">
+        <span class="ic">PDF</span>
+        <a href="{{ ROOT }}/reports/view?type=month&scope={{ is_edit ? edit.id_shop : shop_id }}" target="_blank">{{ translations.open_report ?? 'Ouvrir le rapport mensuel' }} ↗</a>
+      </div>
+      {# Second rapport, même principe : un lien rejoué à l'ouverture, jamais
+         un PDF figé qui serait périmé le jour de la visite. #}
+      <div class="rep" style="margin-top:6px;">
+        <span class="ic">✓</span>
+        <a href="{{ ROOT }}/reports/checklist/month?scope={{ is_edit ? edit.id_shop : shop_id }}" target="_blank">{{ translations.open_ck_report ?? 'Ouvrir le rapport checklists' }} ↗</a>
+      </div>
+    </div>
+
+    <div class="af">
+      <label class="shared"><input type="checkbox" name="shared" id="shared-cb" value="1" {{ (is_edit ? (edit.shared ? 'checked' : '') : 'checked') }}> <span>{{ translations.share_franchisee ?? 'Partager au franchisé' }}</span></label>
+      <label class="shared" id="send-report-lbl"><input type="checkbox" name="send_report" id="send-report-cb" value="1" {{ (is_edit ? ((edit.send_report ?? 1) ? 'checked' : '') : 'checked') }}> <span>{{ translations.send_report_cb ?? 'Joindre le rapport mensuel à l\'envoi' }}</span></label>
+    </div>
+
+    <div class="send" id="send-block">
+      <div class="h">✉ {{ translations.auto_send ?? "À l'enregistrement (envoi serveur SMTP — à configurer)" }}</div>
+      <div class="l">📧 {{ translations.send_email ?? 'E-mail au franchisé (but + rapport)' }}</div>
+      <div class="l">📅 {{ translations.send_ics ?? 'Invitation Google Agenda (.ics)' }}</div>
+      <div class="l" id="send-pdf-line">📄 {{ translations.send_pdf ?? 'PDF du rapport en pièce jointe' }}</div>
+    </div>
+
+    <div class="note">⚠ {{ translations.checklist_note ?? 'Pendant la visite, respectez votre checklist — elle génère le rapport de visite à la fin.' }}</div>
+
+    <button type="submit" class="subm">{{ is_edit ? (translations.save_changes ?? 'Enregistrer les modifications') : (translations.save_visit ?? 'Enregistrer la visite') }}</button>
+  </form>
+</div>
+
+<script>
+(function () {
+  var sel = document.getElementById('visit-type');
+  var note = document.getElementById('surprise-note');
+  var send = document.getElementById('send-block');
+  var cb = document.getElementById('shared-cb');
+  var repCb = document.getElementById('send-report-cb');
+  var repLbl = document.getElementById('send-report-lbl');
+  var pdfLine = document.getElementById('send-pdf-line');
+  function sync() {
+    var surprise = sel && sel.value === 'surprise';
+    if (note) note.style.display = surprise ? 'block' : 'none';
+    if (send) send.classList.toggle('off', surprise);
+    if (cb) { cb.checked = surprise ? false : cb.checked; cb.disabled = surprise; }
+    // Rapport joint : sans partage (ou visite surprise), l'option n'a pas de sens.
+    var canSend = !surprise && cb && cb.checked;
+    if (repCb) { repCb.disabled = !canSend; }
+    if (repLbl) { repLbl.style.opacity = canSend ? '1' : '.5'; }
+    if (pdfLine) { pdfLine.style.opacity = (canSend && repCb && repCb.checked) ? '1' : '.4'; }
+  }
+  if (cb) { cb.addEventListener('change', sync); }
+  if (repCb) { repCb.addEventListener('change', sync); }
+  if (sel) { sel.addEventListener('change', sync); sync(); }
+
+  // ── Leviers TREFLO : chargement par période + sélection « à travailler » ──
+  // ROOT vient du serveur : ce script vit dans le bloc `content`,
+  // rendu avant les scripts de pied de page.
+  var ROOT = {{ (ROOT ?? '')|json_encode|raw }};
+  var box    = document.getElementById('treflo-box');
+  var perIn  = document.getElementById('lever-period');
+  var msg    = document.getElementById('lever-msg');
+  var shopSel = document.querySelector('select[name="shop_id"]');
+  var LBL = {
+    todo:   {{ (translations.levers_todo ?? 'levier(s) à travailler')|json_encode|raw }},
+    none:   {{ (translations.levers_none ?? 'Aucun levier en difficulté sur cette période.')|json_encode|raw }},
+    wait:   {{ (translations.loading ?? 'Chargement…')|json_encode|raw }},
+    err:    {{ (translations.levers_error ?? 'Chargement impossible pour cette période.')|json_encode|raw }},
+    nodata: {{ (translations.levers_nodata ?? 'Donnée indisponible pour cette période.')|json_encode|raw }},
+    pickShop: {{ (translations.pick_shop_first ?? 'Choisissez une boutique pour charger ses leviers.')|json_encode|raw }}
+  };
+
+  // Pastille cliquée = levier retenu pour la visite (repère visuel).
+  function wire(btn) {
+    btn.addEventListener('click', function () {
+      btn.classList.toggle('picked');
+    });
+  }
+  function wireAll() { box && box.querySelectorAll('.tf').forEach(wire); }
+
+  // Résumé : rappelle TOUJOURS la boutique et la période des couleurs.
+  function summarize(period) {
+    if (!box || !msg) { return; }
+    var n = box.querySelectorAll('.tf.todo').length;
+    var shopName = '';
+    if (shopSel && shopSel.value) {
+      var o = shopSel.options[shopSel.selectedIndex];
+      shopName = o ? o.textContent.trim() : '';
+    }
+    if (!shopName) { msg.textContent = LBL.pickShop; return; }
+    var scope = shopName + ' · ' + (period || (perIn ? perIn.value : ''));
+    msg.textContent = (n > 0 ? '⚠ ' + n + ' ' + LBL.todo : LBL.none) + ' — ' + scope;
+  }
+
+  function load() {
+    if (!box || !perIn) { return; }
+    var shopId = shopSel ? shopSel.value : 0;
+    if (!shopId) { return; }
+    if (msg) { msg.textContent = LBL.wait; }
+    fetch(ROOT + '/agenda/levers?shop_id=' + encodeURIComponent(shopId) + '&period=' + encodeURIComponent(perIn.value),
+          { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        // Erreur : on affiche le détail technique (diagnosticable) au lieu d'un
+        // message générique qui laisse croire à un bug silencieux.
+        if (!j || !j.levers || !Object.keys(j.levers).length) {
+          msg.textContent = LBL.err + (j && j.error ? ' (' + j.error + ')' : '');
+          return;
+        }
+        // Applique le statut de chaque levier sur sa pastille (couleur + « à
+        // travailler ») et met la valeur du KPI en infobulle (vérifiable).
+        var SIG = { ok: '✓', mid: '⚠', bad: '●', nd: '·' };
+        box.querySelectorAll('.tf').forEach(function (btn) {
+          var k  = btn.getAttribute('data-lever');
+          var lv = j.levers[k] || null;
+          var st = (lv && lv.status) || 'nd';
+          // Fond = couleur officielle du levier (inchangée) ; le liseré et le
+          // symbole portent le statut.
+          btn.className = 'tf sig-' + st + ((st === 'mid' || st === 'bad') ? ' todo' : '')
+            + (btn.classList.contains('picked') ? ' picked' : '');
+          if (lv && lv.color) { btn.style.background = lv.color; }
+          var sig = btn.querySelector('.sig');
+          if (sig) { sig.textContent = SIG[st] || '·'; }
+          btn.setAttribute('data-status', st);
+          var tip = (lv && lv.name ? lv.name : k) + ' — ' + (j.period || '');
+          if (lv && lv.kpis && lv.kpis.length) {
+            lv.kpis.forEach(function (kp) {
+              if (kp && kp.value != null) { tip += '\n' + kp.label + ' : ' + kp.value; }
+            });
+          } else if (st === 'nd') {
+            tip += '\n' + LBL.nodata;
+          }
+          btn.setAttribute('title', tip);
+        });
+        summarize(j.period);
+      })
+      .catch(function () { msg.textContent = LBL.err; });
+  }
+
+  if (perIn)  { perIn.addEventListener('change', load); }
+  if (shopSel) { shopSel.addEventListener('change', load); }
+  wireAll();
+  summarize();
+  // Chargement AUTOMATIQUE à l'ouverture dès qu'une boutique est choisie :
+  // les couleurs correspondent toujours à (boutique, période) affichés.
+  if (shopSel && shopSel.value) { load(); }
+
+  // Checklist : mémorise le libellé (utile si la liste du jour change ensuite).
+  var clSel = document.getElementById('checklist-sel');
+  var clName = document.getElementById('checklist-name');
+  if (clSel && clName) {
+    var syncCl = function () {
+      var o = clSel.options[clSel.selectedIndex];
+      clName.value = (clSel.value && o) ? o.textContent.trim() : '';
+    };
+    clSel.addEventListener('change', syncCl);
+    syncCl();
+  }
+})();
+</script>
+{% endblock %}

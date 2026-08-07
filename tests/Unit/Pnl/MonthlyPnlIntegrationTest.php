@@ -21,5 +21,8 @@ final class MonthlyPnlIntegrationTest
     private static function notShops(PnlApi $api): void { if (str_contains($api->endpoint, '/consultant/shops?')) throw new RuntimeException('dashboard must never request /consultant/shops'); }
     private static function same(mixed $a, mixed $b, string $m): void { if ($a !== $b) throw new RuntimeException($m); }
 }
-final class CapturingDashboardController extends DashboardController { public array $viewData = []; public function view(string $name, array $data = []): void { $this->viewData = $data; } }
+final class CapturingDashboardController extends DashboardController { public array $viewData = []; public function __construct(MonthlyPnlService $service) { parent::__construct(new StubDashboardService(), new StubNetworkShortfallService(), new StubParamService(), $service); } public function view(string $name, array $data = []): void { $this->viewData = $data; } }
+final class StubDashboardService extends \App\Consultant\app\Services\Dashboard\DashboardService { public function __construct() {} }
+final class StubNetworkShortfallService extends \App\Consultant\app\Services\Checklist\NetworkShortfallService { public function __construct() {} }
+final class StubParamService extends \App\Consultant\app\Services\Param\ParamService { public function __construct() {} }
 final class PnlApi extends ApiClient { public int $calls = 0; public string $endpoint = ''; public function __construct(private array $data, private bool $success = true, private int $code = 0, private string $description = 'offline') {} public function get(string $endpoint, bool $decode_json = true): array { $this->calls++; $this->endpoint = $endpoint; return $this->success ? ['success'=>true, 'data'=>$this->data] : ['success'=>false, 'description'=>$this->description, 'code'=>$this->code]; } }

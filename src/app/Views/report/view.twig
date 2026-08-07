@@ -1,0 +1,1306 @@
+{% extends "layouts/mobile_base.twig" %}
+{% import "components/_icons.twig" as icons %}
+{% set active_nav = 'reports' %}
+
+{# Le <title> devient le nom du fichier PDF à l'impression. « Rapport —
+   Consultant Panel.pdf » ne distingue pas deux boutiques ni deux mois ; on y
+   met donc le type, la boutique et la période. Les « / » des libellés de
+   période sont remplacés : un navigateur les transforme dans un nom de
+   fichier, et le résultat devient illisible. #}
+{% block title %}{{ translations.title ?? 'Rapport' }} {{ report.type_label ?? '' }} - {{ report.scope.label ?? '' }} - {{ (report.period.label ?? '')|replace({'/': '-', ':': '', 'du ': '', ' au ': ' au '}) }}{% endblock %}
+{% block page_title %}{{ translations.title ?? 'Rapport' }}{% endblock %}
+{% block page_subtitle %}{{ report.type_label ?? '' }}{% endblock %}
+
+{% block head %}
+<style>
+    .rpt { max-width:820px; margin:0 auto; color:#212529; }
+    .rpt-head { border-bottom:2px solid #8D1D2C; padding-bottom:10px; margin-bottom:16px; }
+    .rpt-title { font-size:1.25rem; font-weight:800; color:#8D1D2C; margin:0 0 6px; }
+    .rpt-meta { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:.8rem; color:#495057; }
+    .rpt-meta b { color:#212529; font-weight:700; }
+
+    .rpt-shop { margin:0 0 22px; border:1px solid rgba(0,0,0,.1); border-radius:14px; overflow:hidden; }
+    .rpt-shop-name { background:rgba(141,29,44,.08); color:#8D1D2C; font-weight:800; font-size:.98rem; padding:10px 14px; }
+    .rpt-shop-body { padding:12px 14px; }
+
+    .rpt-sec { margin-top:14px; }
+    .rpt-sec:first-child { margin-top:0; }
+    .rpt-sec-h { font-size:.72rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#6c757d; margin:0 0 8px; display:flex; align-items:center; gap:6px; }
+
+    .rpt-kpis { display:flex; flex-wrap:wrap; gap:10px; }
+    .rpt-kpi { flex:1; min-width:120px; background:#fff; border:1px solid rgba(0,0,0,.08); border-radius:12px; padding:10px 12px; }
+    .rpt-kpi-v { font-size:1.15rem; font-weight:800; color:#212529; line-height:1.1; }
+    .rpt-kpi-l { font-size:.72rem; color:#6c757d; margin-top:3px; }
+
+    /* Leviers HEXm : une seule carte, lignes séparées par un filet (mêmes
+       identité/couleurs officielles que l'écran HEXm). */
+    .rpt-hexm { margin-top:14px; background:#fff; border:1px solid rgba(0,0,0,.09); border-radius:14px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+    .rpt-lev { display:flex; align-items:center; gap:11px; padding:11px 14px; }
+    .rpt-lev + .rpt-lev { border-top:1px solid #f2ede5; }
+    .rpt-lev--soon { background:#fcfbf9; }
+    .rpt-lev-badge { width:26px; height:26px; border-radius:8px; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.8rem; font-weight:800; }
+    .rpt-lev-nm { flex:1; min-width:0; font-size:.74rem; font-weight:800; text-transform:uppercase; letter-spacing:.02em; color:#241f1c; }
+    .rpt-lev--soon .rpt-lev-nm { color:#8a827a; }
+    .rpt-lev-kpis { flex-shrink:0; display:flex; flex-direction:column; align-items:flex-end; gap:5px; }
+    .rpt-lev-kpi { text-align:right; line-height:1.2; }
+    .rpt-lev-kpi i { display:block; color:#7a7168; font-style:normal; font-size:.66rem; }
+    .rpt-lev-kpi b { color:#241f1c; font-weight:800; font-size:.86rem; }
+    .rpt-lev-soon { font-size:.72rem; color:#b8b0a6; font-style:italic; }
+    /* Statut ✓ bon / ⚠ attention / ● danger vs moyenne réseau (comme HEXm). */
+    .rpt-lev-st { flex-shrink:0; width:18px; text-align:center; font-size:.9rem; font-weight:900; line-height:1; }
+    .rpt-v-ok, .rpt-lev.rpt-st-ok .rpt-lev-st   { color:#2D7A3E; }
+    .rpt-v-mid, .rpt-lev.rpt-st-mid .rpt-lev-st { color:#e67e22; }
+    .rpt-v-bad, .rpt-lev.rpt-st-bad .rpt-lev-st { color:#c0182b; }
+    .rpt-hexm-legend { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:7px; font-size:.66rem; color:#7a7168; }
+    .rpt-hexm-legend .rpt-st-ok { color:#2D7A3E; } .rpt-hexm-legend .rpt-st-mid { color:#e67e22; } .rpt-hexm-legend .rpt-st-bad { color:#c0182b; }
+
+    /* Les deux orthographes existent dans le balisage : sans la règle, un tableau
+       large fait défiler la PAGE au lieu de lui-même (390 px de large). */
+    .rpt-tbl-wrap, .rpt-tblwrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .rpt-tbl { width:100%; border-collapse:collapse; font-size:.82rem; }
+    .rpt-tbl th, .rpt-tbl td { text-align:left; padding:6px 8px; border-bottom:1px solid rgba(0,0,0,.07); }
+    .rpt-tbl th { font-size:.7rem; text-transform:uppercase; letter-spacing:.03em; color:#6c757d; font-weight:700; }
+    .rpt-tbl td.num, .rpt-tbl th.num { text-align:center; white-space:nowrap; }
+    /* Tableau franchisé sur DEUX lignes par indicateur : les DONNÉES
+       (N-1, réalisé, cible) puis les POURCENTAGES (évolution vs N-1,
+       niveau vs objectif). Le libellé est fusionné sur les deux lignes. */
+    .rpt-cell-main { font-weight:800; }
+    .rpt-up { color:#2D7A3E; } .rpt-down { color:#c0182b; }
+    .rpt-fr-data td { border-bottom:0; padding-bottom:1px; }
+    .rpt-fr-label { border-bottom:1px solid rgba(0,0,0,.07); vertical-align:middle; font-weight:700; }
+    .rpt-fr-pct td { border-bottom:1px solid rgba(0,0,0,.07); padding-top:0; font-size:.72rem; font-weight:700; }
+    .rpt-fr-dash { color:#adb5bd; }
+
+    .rpt-note { border-left:3px solid rgba(141,29,44,.25); padding:2px 0 2px 10px; margin-bottom:10px; }
+    .rpt-note-meta { font-size:.72rem; color:#8D1D2C; font-weight:700; }
+    .rpt-note-text { font-size:.85rem; color:#333; margin:2px 0 0; white-space:pre-wrap; word-break:break-word; }
+    .rpt-thumbs { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .rpt-thumb { width:64px; height:64px; object-fit:cover; border-radius:8px; border:1px solid rgba(0,0,0,.1); }
+
+    /* Commentaires (filles) sous une note (mère). */
+    .rpt-replies { margin:7px 0 0 6px; padding-left:11px; border-left:2px solid #ece3d8; display:flex; flex-direction:column; gap:8px; }
+    .rpt-reply-meta { font-size:.68rem; font-weight:700; color:#7a7168; }
+    .rpt-reply-text { font-size:.8rem; color:#333; margin:1px 0 0; white-space:pre-wrap; word-break:break-word; }
+
+    /* Campagnes commerciales : CA réalisé vs target (barre) + leads/conversion. */
+    .rpt-camp { border:1px solid rgba(0,0,0,.08); border-radius:12px; padding:9px 11px; margin-bottom:8px; }
+    .rpt-camp-h { display:flex; align-items:baseline; gap:8px; }
+    .rpt-camp-nm { font-weight:800; font-size:.85rem; color:#212529; }
+    .rpt-camp-type { font-size:.6rem; font-weight:800; text-transform:uppercase; letter-spacing:.03em; color:#7a7168; }
+    .rpt-camp-pct { margin-left:auto; font-weight:800; font-size:.85rem; }
+    .rpt-camp-bar { height:8px; border-radius:5px; background:#f0e9df; margin:6px 0 4px; position:relative; overflow:hidden; }
+    .rpt-camp-bar i { position:absolute; left:0; top:0; bottom:0; border-radius:5px; }
+    .rpt-fill-ok { background:#2D7A3E; } .rpt-fill-mid { background:#e67e22; } .rpt-fill-bad { background:#c0182b; } .rpt-fill-nd { background:#cfc7bb; }
+    .rpt-camp-meta { font-size:.72rem; color:#7a7168; }
+    .rpt-camp-meta b { color:#241f1c; font-weight:800; }
+
+    .rpt-supplier { font-weight:800; font-size:.82rem; color:#212529; margin:8px 0 3px; }
+    .rpt-empty { font-size:.82rem; color:#adb5bd; font-style:italic; }
+    .rpt-badge { display:inline-block; font-size:.66rem; font-weight:700; border-radius:8px; padding:1px 7px; background:rgba(67,94,190,.12); color:#435ebe; }
+
+    .rpt-actions { display:flex; gap:10px; margin-bottom:16px; }
+
+    /* Ossature d'impression : dépliée en blocs à l'écran, où elle ne doit rien
+       changer. Le sélecteur de cellule descend en ligne directe — `.rpt-sheet
+       td` toucherait aussi les cellules des tableaux du rapport, qui
+       perdraient leur propre remplissage. */
+    .rpt-sheet, .rpt-sheet > tbody, .rpt-sheet > tbody > tr,
+    .rpt-sheet > tbody > tr > td { display:block; }
+    .rpt-sheet > thead { display:none; }
+    .rpt-sheet { border-spacing:0; width:100%; }
+    .rpt-sheet > thead > tr > td, .rpt-sheet > tbody > tr > td { padding:0; }
+    .rpt-runhead { display:none; }
+
+    /* ── Vue RÉSEAU « toutes les boutiques » : 3 onglets (toggle) ── */
+    .rpt-tabs { display:flex; gap:5px; margin-bottom:14px; background:#f2ede5; border-radius:12px; padding:4px; }
+    .rpt-tab { flex:1; border:0; background:transparent; border-radius:9px; padding:8px 6px; font-size:.72rem; font-weight:800; color:#7a7168; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    .rpt-tab.is-active { background:#fff; color:#8D1D2C; box-shadow:0 1px 4px rgba(0,0,0,.10); }
+    .rpt-tabview { margin-bottom:26px; }
+    .rpt-tabview[hidden] { display:none; }
+    .rpt-print-title { display:none; font-size:.95rem; font-weight:800; color:#8D1D2C; border-bottom:1px solid rgba(141,29,44,.2); padding-bottom:5px; margin:2px 0 12px; }
+    /* Pastille de statut (carré arrondi lettré) */
+    .rpt-dot { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:6px; color:#fff; font-size:.7rem; font-weight:900; }
+    .rpt-dot.st-ok { background:#2D7A3E; } .rpt-dot.st-mid { background:#e67e22; } .rpt-dot.st-bad { background:#c0182b; } .rpt-dot.st-nd { background:#c9c2b8; }
+    /* Heatmap boutiques × leviers */
+    .rpt-heat { border-collapse:separate; border-spacing:3px; font-size:.72rem; }
+    .rpt-heat th { font-size:.64rem; color:#6c757d; font-weight:800; padding:2px 3px; text-align:center; }
+    .rpt-heat td.nm { text-align:left; font-weight:700; white-space:nowrap; padding-right:6px; font-size:.72rem; }
+    .rpt-heat-cell { display:flex; align-items:center; justify-content:center; width:26px; height:22px; border-radius:5px; color:#fff; font-weight:800; }
+    .rpt-heat-cell.st-ok { background:#2D7A3E; } .rpt-heat-cell.st-mid { background:#e67e22; } .rpt-heat-cell.st-bad { background:#c0182b; } .rpt-heat-cell.st-nd { background:#efe9e0; color:#c9c2b8; }
+
+    /* ── Comparaison structurée boutique / réseau (rapport mensuel) ── */
+    .rpt-v-nd { color:#adb5bd; }
+    .rpt-cmp-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+    .rpt-chip { background:#faf7f2; border:1px solid #ece4d8; border-radius:10px; padding:6px 10px; font-size:.72rem; }
+    .rpt-chip i { display:block; font-style:normal; font-size:.58rem; color:#7a7168; text-transform:uppercase; font-weight:700; letter-spacing:.02em; }
+    .rpt-chip b { font-size:.85rem; color:#8D1D2C; }
+    .rpt-cmp-sub { font-size:.66rem; font-weight:800; color:#6c757d; text-transform:uppercase; letter-spacing:.04em; margin:12px 0 6px; }
+
+    /* ── Analyse rentabilité : heatmap de marge (mensuel) ── */
+    .rpt-cal { display:grid; grid-template-columns:repeat(7, 1fr); gap:3px; max-width:440px; margin:0 auto; }
+    .rpt-cal .wd { text-align:center; font-size:.6rem; font-weight:800; color:#9a9086; text-transform:uppercase; padding-bottom:2px; }
+    .rpt-cal .dcell { border-radius:6px; min-height:34px; padding:3px 4px; font-size:.6rem; color:#fff; display:flex; flex-direction:column; justify-content:space-between; }
+    .rpt-cal .dcell .dn { font-weight:800; opacity:.85; line-height:1; }
+    .rpt-cal .dcell .dp { font-weight:800; font-size:.63rem; text-align:right; line-height:1; }
+    .rpt-cal .dcell.blank { background:transparent; }
+    /* Couleurs des cellules : bandes de kpi_threshold (inline) ; hm-nd = sans données. */
+    .hm-nd { background:#efe9e0; color:#b6afa3 !important; }
+    .rpt-hm-legend .sw { vertical-align:-1px; margin-right:2px; }
+    .rpt-hmv { display:inline-flex; min-width:56px; justify-content:center; border-radius:6px; color:#fff; font-weight:800; padding:3px 8px; font-size:.68rem; }
+    .rpt-hmv[data-slot] { cursor:pointer; }
+    .rpt-hmv[data-slot]:hover { filter:brightness(1.08); }
+    .rpt-hm-legend { display:flex; gap:8px; align-items:center; font-size:.62rem; color:#7a7168; margin-top:8px; flex-wrap:wrap; }
+    .rpt-hm-legend .sw { width:14px; height:10px; border-radius:3px; display:inline-block; }
+
+    /* ── Heatmap par JOUR DE SEMAINE (moyenne du mois, ou jours de la semaine) ── */
+    .rpt-wd { display:grid; grid-template-columns:repeat(7, 1fr); gap:3px; max-width:440px; margin:0 auto; }
+    .rpt-wd .c { border-radius:6px; min-height:52px; padding:4px; color:#fff; display:flex;
+                 flex-direction:column; align-items:center; justify-content:center; gap:1px; }
+    .rpt-wd .c .l { font-size:.58rem; font-weight:800; text-transform:uppercase; opacity:.9; line-height:1; }
+    .rpt-wd .c .v { font-size:.72rem; font-weight:800; line-height:1.1; }
+    .rpt-wd .c .n { font-size:.52rem; opacity:.8; line-height:1; }
+    .rpt-wd .c[data-wd] { cursor:pointer; }
+    .rpt-wd .c[data-wd]:hover { filter:brightness(1.08); }
+
+    /* ── Micro P&L d'un jour (clic sur une cellule de la heatmap) ── */
+    .rpt-cal .dcell[data-d] { cursor:pointer; }
+    .rpt-cal .dcell[data-d]:hover { filter:brightness(1.08); }
+    .rpt-hm-modal { position:fixed; inset:0; z-index:1200; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .rpt-hm-modal[hidden] { display:none; }
+    .rpt-hm-modal .bg { position:absolute; inset:0; background:rgba(20,12,8,.45); }
+    .rpt-hm-modal .card { position:relative; background:#fff; border-radius:16px; box-shadow:0 18px 50px -12px rgba(0,0,0,.4); width:100%; max-width:380px; max-height:86vh; overflow:auto; padding:14px 16px 16px; }
+    .rpt-hm-modal .hd { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+    .rpt-hm-modal .hd b { font-size:.92rem; color:#8D1D2C; text-transform:capitalize; }
+    .rpt-hm-modal .hd button { margin-left:auto; border:0; background:#f1ece4; color:#5a5248; width:28px; height:28px; border-radius:50%; font-size:1rem; font-weight:800; line-height:1; cursor:pointer; }
+    .rpt-pnl-t { width:100%; border-collapse:collapse; font-size:.82rem; }
+    .rpt-pnl-t td { padding:6px 2px; border-bottom:1px solid rgba(0,0,0,.06); }
+    .rpt-pnl-t td.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; font-weight:700; }
+    .rpt-pnl-t td.op { width:18px; color:#9a9086; font-weight:800; }
+    .rpt-pnl-t tr.sub td { font-weight:800; background:#faf7f2; }
+    .rpt-pnl-t tr.net td { font-weight:800; border-top:2px solid rgba(141,29,44,.25); border-bottom:0; font-size:.88rem; }
+    .rpt-pnl-note { font-size:.62rem; color:#9a9086; margin-top:8px; line-height:1.45; }
+    .rpt-pnl-nh { font-size:.64rem; font-weight:800; color:#8D1D2C; text-transform:uppercase; letter-spacing:.04em; margin:12px 0 6px; }
+    .rpt-pnl-cm { background:#faf7f2; border:1px solid #f1e9dd; border-radius:10px; padding:8px 10px; margin-bottom:6px; font-size:.78rem; }
+    .rpt-pnl-cm .m { font-size:.62rem; color:#9a9086; margin-bottom:2px; }
+    /* Synthèse dirigeant */
+    .rpt-syn-h { font-size:.74rem; font-weight:800; margin:14px 0 6px; }
+    .rpt-syn-item { display:flex; gap:8px; align-items:baseline; font-size:.82rem; padding:3px 0; }
+    .rpt-syn-item b { color:#212529; }
+    .rpt-chip { flex-shrink:0; font-size:.66rem; font-weight:800; border-radius:8px; padding:2px 8px; background:rgba(141,29,44,.09); color:#8D1D2C; }
+    /* Lettres des 6 leviers (T R E F L O) colorées par statut de la boutique. */
+    .rpt-treflo { white-space:nowrap; margin-left:6px; }
+    .rpt-treflo b { font-weight:900; font-size:.72rem; letter-spacing:.5px; margin-left:2px; }
+    .rpt-treflo .tf-ok { color:#2D7A3E; } .rpt-treflo .tf-mid { color:#e67e22; } .rpt-treflo .tf-bad { color:#c0182b; } .rpt-treflo .tf-nd { color:#cfc7bb; }
+
+    /* ── Impression / « Enregistrer en PDF » ──────────────────────────────
+       Le rapport part en PDF au franchisé : une feuille A4 est un format
+       fixe, pas une fenêtre qu'on fait défiler. Masquer la navigation ne
+       suffit pas — il faut une échelle typographique en points, des coupures
+       de page choisies, et un rappel d'identité sur chaque feuille. */
+    @media print {
+        /* Sans `size`, la feuille est celle de l'imprimante et les marges
+           celles du navigateur : trois rendus pour trois postes. */
+        @page { size:A4 portrait; margin:12mm 13mm; }
+
+        .app-topbar, .app-tabbar-bar, .app-nav-sheet, .app-nav-backdrop,
+        #nav-progress, #pwa-banner, #pwa-ios-tip, .rpt-noprint { display:none !important; }
+        body { background:#fff !important; orphans:3; widows:3; }
+        main.app-content, .app-content { padding:0 !important; }
+        a[href] { color:inherit; text-decoration:none; }
+
+        /* Tout le rapport est dimensionné en rem : redéfinir la racine le met
+           à l'échelle du papier d'un seul geste. 12 pt d'écran pour 820 px de
+           colonne, 10,5 pt pour les 184 mm de la colonne A4 — même nombre de
+           signes par ligne. */
+        html { font-size:10.5pt; }
+        .rpt { max-width:none; margin:0; }
+
+        /* Bandeau répété : à partir de la page 2, l'en-tête du rapport n'est
+           plus là pour dire de quel périmètre et de quelle période il s'agit. */
+        .rpt-sheet { display:table !important; width:100%; }
+        .rpt-sheet > thead { display:table-header-group !important; }
+        .rpt-sheet > tbody { display:table-row-group; }
+        .rpt-sheet > thead > tr, .rpt-sheet > tbody > tr { display:table-row; }
+        .rpt-sheet > thead > tr > td, .rpt-sheet > tbody > tr > td {
+            display:table-cell; padding:0; }
+        .rpt-runhead { display:flex !important; align-items:baseline; gap:9px;
+            font-size:.6rem; color:#8a827a; padding-bottom:1.8mm; margin-bottom:4mm;
+            border-bottom:.5pt solid rgba(0,0,0,.22); }
+        .rpt-runhead b { color:#8D1D2C; font-weight:800; text-transform:uppercase;
+            letter-spacing:.04em; }
+        .rpt-runhead .sp { margin-left:auto; white-space:nowrap; }
+
+        /* À l'impression : on déplie les 3 onglets réseau et on titre chacun. */
+        .rpt-tabview, .rpt-tabview[hidden] { display:block !important; }
+        .rpt-print-title { display:block !important; break-after:avoid; }
+
+        /* Insécable ce qui n'a pas de sens coupé : une ligne de tableau, une
+           carte, un calendrier. Une BOUTIQUE entière insécable, elle, saute à
+           la feuille suivante dès qu'elle ne tient plus — et laisse une
+           demi-page blanche par boutique. */
+        .rpt-shop { break-inside:auto; box-shadow:none; }
+        .rpt-shop-name, .rpt-sec-h, .rpt-head, .rpt-cmp-sub, .rpt-syn-h { break-after:avoid; }
+        .rpt-sec, .rpt-tblwrap, .rpt-tbl-wrap { break-inside:auto; }
+        .rpt-kpi, .rpt-lev, .rpt-camp, .rpt-note, .rpt-chip, .rpt-syn-item,
+        .rpt-cal, .rpt-wd, .rpt-heat, .rpt-tbl tr { break-inside:avoid; }
+        /* Un conteneur à défilement coupe ce qui dépasse : rien à faire
+           défiler sur papier. */
+        .rpt-tblwrap, .rpt-tbl-wrap { overflow:visible !important; }
+        thead { display:table-header-group; }   /* en-tête répété par page */
+
+        /* Les cellules de heatmap gardent leurs couleurs sur papier : sans
+           cela, vert et rouge deviennent deux gris identiques. */
+        .rpt, .rpt * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    }
+
+    /* Partage par lien : le résultat s'affiche sous la barre d'actions, pas
+       dans une modale — l'adresse doit rester lisible pendant qu'on la copie. */
+    .rpt-share { background:#fff; border:1px solid var(--c-line); border-radius:14px;
+                 padding:11px 13px; margin-bottom:14px;
+                 box-shadow:0 10px 24px -20px rgba(70,40,25,.3); }
+    .rpt-share[hidden] { display:none; }
+    .rpt-share .rs-lbl { font-size:.72rem; font-weight:800; color:#8D1D2C; margin-bottom:7px; }
+    .rpt-share .rs-row { display:flex; gap:7px; }
+    .rpt-share input { flex:1; min-width:0; min-height:40px; border:1px solid var(--c-line);
+                       border-radius:10px; padding:0 10px; font-size:.76rem; color:#241f1c;
+                       background:#faf7f2; font-family:inherit; }
+    .rpt-share button { flex-shrink:0; min-height:40px; padding:0 14px; border:0;
+                        border-radius:999px; background:#8D1D2C; color:#fff;
+                        font-size:.76rem; font-weight:800; font-family:inherit; cursor:pointer; }
+    .rpt-share .rs-sub { display:flex; align-items:center; gap:10px; margin-top:8px;
+                         font-size:.68rem; color:#8a827a; }
+    .rpt-share .rs-sub button { min-height:32px; padding:0 11px; background:none;
+                                color:#c0182b; text-decoration:underline; font-weight:700; }
+    .rpt-share.ko .rs-lbl { color:#c0182b; }
+</style>
+{% endblock %}
+
+{% block content %}
+{# Macros importées DANS le bloc : rendu isolément — ce que fait le
+   partage par lien — un import de tête n’est pas mis en place. #}
+{% import "components/_icons.twig" as icons %}
+<div class="page-content-loaded">
+
+    {# Rapport PARTAGÉ : la barre d'actions n'est pas émise. Le gabarit autonome
+       fournit son propre bouton d'impression. #}
+    {% if not (shared ?? false) %}
+    <div class="rpt-actions rpt-noprint">
+        <a href="{{ ROOT }}/reports" class="app-back-btn" style="margin-bottom:0;">
+            {{ icons.svg('chevron-left', 16) }}<span>{{ translations.back ?? 'Rapports' }}</span>
+        </a>
+        {# Le partage n'a de sens que sur un rapport MENSUEL d'UNE boutique :
+           c'est ce qui s'envoie à un franchisé. Un rapport « toutes boutiques »
+           partagé lui montrerait les chiffres de ses voisins. #}
+        {% if report.type == 'month' and report.scope.mode == 'shop' and report.scope.id %}
+            <button type="button" id="rptShare"
+                    class="btn btn-light rounded-pill px-3 fw-700 ms-auto"
+                    data-shop="{{ report.scope.id }}" data-ym="{{ report.period.from|date('Y-m') }}"
+                    style="font-size:.82rem;">
+                <span class="me-1">{{ icons.svg('external-link', 16) }}</span>{{ translations.share_link ?? 'Envoyer un lien' }}
+            </button>
+        {% endif %}
+        <button type="button" onclick="window.print()" class="btn btn-primary rounded-pill px-3 fw-700 {{ report.type == 'month' and report.scope.mode == 'shop' ? '' : 'ms-auto' }}" style="font-size:.82rem;">
+            <span class="me-1">{{ icons.svg('download', 16) }}</span>{{ translations.print_pdf ?? 'Imprimer / PDF' }}
+        </button>
+    </div>
+
+    {# Résultat du partage : l'adresse, sa date de fin, et de quoi la couper. #}
+    <div class="rpt-share rpt-noprint" id="rptShareBox" hidden>
+        <div class="rs-lbl" id="rptShareMsg"></div>
+        <div class="rs-row">
+            <input type="text" id="rptShareUrl" readonly onclick="this.select()">
+            <button type="button" id="rptShareCopy">{{ translations.copy ?? 'Copier' }}</button>
+        </div>
+        <div class="rs-sub">
+            <span id="rptShareExp"></span>
+            <button type="button" id="rptShareRevoke">{{ translations.revoke ?? 'Révoquer' }}</button>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if report.shops is not defined %}
+        <div class="rpt-empty">{{ translations.no_data ?? 'Données indisponibles.' }}</div>
+    {% else %}
+    <div class="rpt">
+    {# Ossature d'impression : l'en-tête de ce tableau est le seul élément que
+       le navigateur recopie en haut de chaque feuille EN RÉSERVANT la place.
+       Replié en blocs et masqué à l'écran — voir la feuille de style. #}
+    <table class="rpt-sheet"><thead><tr><td>
+        <div class="rpt-runhead">
+            <b>{{ report.scope.label ?? '' }}</b>
+            <span>{{ translations.title ?? 'Rapport' }} {{ report.type_label ?? '' }}</span>
+            <span class="sp">{{ report.period.label ?? '' }}</span>
+        </div>
+    </td></tr></thead><tbody><tr><td>
+
+        {# ── En-tête ── #}
+        <div class="rpt-head">
+            <h1 class="rpt-title">
+                {{ report.type == 'month' ? (translations.report_monthly ?? 'Rapport mensuel') : (translations.report_weekly ?? 'Rapport hebdomadaire') }}
+            </h1>
+            <div class="rpt-meta">
+                <span><b>{{ translations.period ?? 'Période' }} :</b> {{ report.period.label }}</span>
+                <span><b>{{ translations.scope ?? 'Périmètre' }} :</b> {{ report.scope.label }}</span>
+                {% if report.consultant %}<span><b>{{ translations.consultant ?? 'Consultant' }} :</b> {{ report.consultant }}</span>{% endif %}
+                <span><b>{{ translations.generated_at ?? 'Généré le' }} :</b> {{ report.generated_at }}</span>
+            </div>
+        </div>
+
+        {% if report.network %}
+        {# ══ Vue RÉSEAU consolidée (toutes les boutiques) — 3 onglets ══ #}
+        {% set net = report.network %}
+        {% set st_icon = {'ok': '✓', 'mid': '⚠', 'bad': '●', 'nd': '·'} %}
+        <div class="rpt-tabs rpt-noprint" role="tablist">
+            <button type="button" class="rpt-tab is-active" data-tab="dash">{{ translations.tab_dashboard ?? 'Tableau de bord' }}</button>
+            <button type="button" class="rpt-tab" data-tab="heat">{{ translations.tab_heatmap ?? 'Heatmap' }}</button>
+            <button type="button" class="rpt-tab" data-tab="synth">{{ translations.tab_summary ?? 'Synthèse' }}</button>
+        </div>
+
+        {# KPI réseau — communs, en tête de chaque onglet à l'impression #}
+        {% set net_kpis %}
+            <div class="rpt-kpis">
+                <div class="rpt-kpi"><div class="rpt-kpi-v">{{ (net.kpis.ca ?? 0)|number_format(0, ',', ' ') }} {{ currency_symbol }}</div><div class="rpt-kpi-l">{{ translations.turnover ?? "Chiffre d'affaires" }}</div></div>
+                <div class="rpt-kpi"><div class="rpt-kpi-v">{{ (net.kpis.tickets ?? 0)|number_format(0, ',', ' ') }}</div><div class="rpt-kpi-l">{{ translations.tickets ?? 'Tickets' }}</div></div>
+                <div class="rpt-kpi"><div class="rpt-kpi-v">{{ net.kpis.basket is not null ? (net.kpis.basket|number_format(2, ',', ' ') ~ ' ' ~ currency_symbol) : '—' }}</div><div class="rpt-kpi-l">{{ translations.avg_basket ?? 'Panier moyen' }}</div></div>
+                <div class="rpt-kpi"><div class="rpt-kpi-v {{ net.kpis.evo is not null ? (net.kpis.evo >= 0 ? 'rpt-up' : 'rpt-down') }}">{{ net.kpis.evo is not null ? ((net.kpis.evo >= 0 ? '+' : '') ~ (net.kpis.evo|number_format(1, ',', ' ')) ~ ' %') : '—' }}</div><div class="rpt-kpi-l">{{ translations.ca ?? 'CA' }} vs N-1</div></div>
+            </div>
+        {% endset %}
+
+        {# ── Onglet 1 : Tableau de bord + classement ── #}
+        <div class="rpt-tabview" data-tab="dash">
+            <div class="rpt-print-title">{{ translations.tab_dashboard ?? 'Tableau de bord' }}</div>
+            {{ net_kpis }}
+            <div class="rpt-tbl-wrap" style="margin-top:12px;">
+                <table class="rpt-tbl">
+                    <thead><tr>
+                        <th class="num">{{ translations.health ?? 'Santé' }}</th>
+                        <th>{{ translations.shop ?? 'Boutique' }}</th>
+                        <th class="num">{{ translations.ca ?? 'CA' }}</th>
+                        <th class="num">{{ translations.n1 ?? 'N-1' }}</th>
+                        <th class="num">{{ translations.avg_basket ?? 'Panier' }}</th>
+                        <th class="num">{{ translations.network ?? 'Réseau' }}</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for s in net.shops %}
+                        <tr>
+                            <td class="num"><span class="rpt-dot st-{{ s.status }}">{{ st_icon[s.status] ?? '·' }}</span></td>
+                            <td>{{ s.name }}</td>
+                            <td class="num">{{ s.ca|number_format(0, ',', ' ') }} {{ currency_symbol }}</td>
+                            <td class="num">{% if s.evo is not null %}<span class="{{ s.evo >= 0 ? 'rpt-up' : 'rpt-down' }}">{{ s.evo >= 0 ? '▲ +' : '▼ −' }}{{ (s.evo < 0 ? -s.evo : s.evo)|number_format(1, ',', ' ') }} %</span>{% else %}—{% endif %}</td>
+                            <td class="num">{{ s.basket is not null ? (s.basket|number_format(2, ',', ' ') ~ ' ' ~ currency_symbol) : '—' }}</td>
+                            <td class="num">{% if s.delta_basket is not null %}<span class="{{ s.delta_basket >= 0 ? 'rpt-up' : 'rpt-down' }}">{{ s.delta_basket >= 0 ? '▲ +' : '▼ −' }}{{ (s.delta_basket < 0 ? -s.delta_basket : s.delta_basket)|number_format(0, ',', ' ') }} %</span>{% else %}—{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="rpt-hexm-legend" style="margin-top:8px;">
+                <span>{{ translations.objectives_reached ?? 'Objectifs atteints' }} — {{ translations.tickets ?? 'Clients' }} {{ net.objectives.clients }} · {{ translations.avg_basket ?? 'Panier' }} {{ net.objectives.basket }} · B2B {{ net.objectives.b2b }}</span>
+            </div>
+        </div>
+
+        {# ── Onglet 2 : Heatmap santé (boutiques × leviers) ── #}
+        <div class="rpt-tabview" data-tab="heat" hidden>
+            <div class="rpt-print-title">{{ translations.tab_heatmap ?? 'Heatmap' }}</div>
+            {{ net_kpis }}
+            <div class="rpt-tbl-wrap" style="margin-top:12px;">
+                <table class="rpt-heat">
+                    <thead><tr><th class="nm"></th>{% for d in net.lever_defs %}<th title="{{ d.name }}">{{ d.letter }}</th>{% endfor %}</tr></thead>
+                    <tbody>
+                    {% for s in net.shops %}
+                        <tr>
+                            <td class="nm">{{ s.name }}</td>
+                            {% for d in net.lever_defs %}
+                                {% set stt = s.levers[d.key] ?? 'nd' %}
+                                <td><div class="rpt-heat-cell st-{{ stt }}">{{ st_icon[stt] ?? '·' }}</div></td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="rpt-hexm-legend" style="margin-top:8px;">
+                {% for d in net.lever_defs %}<span>{{ d.letter }} = {{ d.name }}</span>{% endfor %}
+            </div>
+            <div class="rpt-hexm-legend">
+                <span class="rpt-st-ok">✓ {{ translations.legend_good ?? 'bon' }}</span>
+                <span class="rpt-st-mid">⚠ {{ translations.legend_mid ?? 'attention' }}</span>
+                <span class="rpt-st-bad">● {{ translations.legend_bad ?? 'danger' }}</span>
+                <span>{{ translations.legend_vs ?? 'vs moyenne réseau' }}</span>
+            </div>
+        </div>
+
+        {# ── Onglet 3 : Synthèse dirigeant ── #}
+        <div class="rpt-tabview" data-tab="synth" hidden>
+            <div class="rpt-print-title">{{ translations.tab_summary ?? 'Synthèse' }}</div>
+            {{ net_kpis }}
+            {% if net.attention is not empty %}
+                <div class="rpt-syn-h rpt-st-bad">⚠ {{ translations.attention_points ?? "Points d'attention" }}</div>
+                {% for a in net.attention %}
+                    <div class="rpt-syn-item"><span class="rpt-dot st-bad">●</span><div><b>{{ a.name }}</b> — {{ a.reasons|join(' · ') }}</div></div>
+                {% endfor %}
+            {% endif %}
+            {% if net.strong is not empty %}
+                <div class="rpt-syn-h rpt-st-ok">✓ {{ translations.strong_points ?? 'Points forts' }}</div>
+                {% for s in net.strong %}
+                    <div class="rpt-syn-item"><span class="rpt-dot st-ok">▲</span><div><b>{{ s.name }}</b> — {{ translations.turnover ?? 'CA' }} {{ s.evo >= 0 ? '+' : '' }}{{ s.evo|number_format(1, ',', ' ') }} %</div></div>
+                {% endfor %}
+            {% endif %}
+            {% if net.top is not empty %}
+                <div class="rpt-syn-h">{{ translations.ranking ?? 'Palmarès' }}</div>
+                <div class="rpt-syn-item"><span class="rpt-chip">Top</span></div>
+                {% for t in net.top %}
+                    <div class="rpt-syn-item">
+                        <span class="rpt-dot st-{{ t.status }}">{{ st_icon[t.status] ?? '·' }}</span>
+                        <div><b>{{ t.name }}</b> {{ t.evo >= 0 ? '+' : '' }}{{ t.evo|number_format(1, ',', ' ') }} %<span class="rpt-treflo">{% for d in net.lever_defs %}<b class="tf-{{ t.levers[d.key] ?? 'nd' }}" title="{{ d.name }}">{{ d.letter }}</b>{% endfor %}</span></div>
+                    </div>
+                {% endfor %}
+                <div class="rpt-syn-item"><span class="rpt-chip">Flop</span></div>
+                {% for t in net.flop %}
+                    <div class="rpt-syn-item">
+                        <span class="rpt-dot st-{{ t.status }}">{{ st_icon[t.status] ?? '·' }}</span>
+                        <div><b>{{ t.name }}</b> {{ t.evo >= 0 ? '+' : '' }}{{ t.evo|number_format(1, ',', ' ') }} %<span class="rpt-treflo">{% for d in net.lever_defs %}<b class="tf-{{ t.levers[d.key] ?? 'nd' }}" title="{{ d.name }}">{{ d.letter }}</b>{% endfor %}</span></div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+
+        {# ── Réclamations réseau (résumé) ── #}
+        <div class="rpt-shop">
+            <div class="rpt-shop-name">{{ icons.svg('circle-alert', 15) }} {{ translations.supplier_claims ?? 'Réclamations fournisseurs' }} — {{ translations.network ?? 'Réseau' }} ({{ net.claims_total }})</div>
+            <div class="rpt-shop-body">
+                {% if net.claims_top is empty %}
+                    <div class="rpt-empty">{{ translations.no_claims ?? 'Aucune réclamation sur la période.' }}</div>
+                {% else %}
+                    <table class="rpt-tbl"><tbody>
+                    {% for sup, cnt in net.claims_top %}
+                        <tr><td>{{ icons.svg('package', 13) }} {{ sup }}</td><td class="num"><span class="rpt-badge">{{ cnt }}</span></td></tr>
+                    {% endfor %}
+                    </tbody></table>
+                {% endif %}
+            </div>
+        </div>
+
+        {# ── Campagnes commerciales réseau (rapport mensuel) ── #}
+        {% if net.campaigns is defined %}
+        <div class="rpt-shop">
+            <div class="rpt-shop-name">{{ icons.svg('tag', 15) }} {{ translations.campaigns ?? 'Campagnes commerciales' }} — {{ translations.network ?? 'Réseau' }}{% if net.campaigns_totals.pct is not null %} · {{ net.campaigns_totals.pct|number_format(0, ',', ' ') }} %{% endif %}</div>
+            <div class="rpt-shop-body">
+                {% if net.campaigns is empty %}
+                    <div class="rpt-empty">{{ translations.no_campaigns ?? 'Aucune campagne sur la période.' }}</div>
+                {% else %}
+                {% for c in net.campaigns %}
+                    {% set cst = c.pct is null ? 'nd' : (c.pct >= 95 ? 'ok' : (c.pct >= 80 ? 'mid' : 'bad')) %}
+                    <div class="rpt-camp">
+                        <div class="rpt-camp-h">
+                            <span class="rpt-camp-nm">{{ c.name }}</span>
+                            {% if c.type %}<span class="rpt-camp-type">{{ c.type }}</span>{% endif %}
+                            <span class="rpt-camp-pct rpt-v-{{ cst }}">{{ c.pct is not null ? (c.pct|number_format(0, ',', ' ') ~ ' %') : '—' }}</span>
+                        </div>
+                        {% if c.target is not null %}
+                            <div class="rpt-camp-bar"><i class="rpt-fill-{{ cst }}" style="width:{{ c.pct is null ? 0 : (c.pct > 100 ? 100 : c.pct)|round }}%;"></i></div>
+                            <div class="rpt-camp-meta">{{ translations.turnover ?? 'CA' }} <b>{{ (c.actual ?? 0)|number_format(0, ',', ' ') }} {{ currency_symbol }}</b> / {{ c.target|number_format(0, ',', ' ') }} {{ currency_symbol }} · {{ c.shops }} {{ translations.shop ?? 'boutique' }}(s)</div>
+                        {% endif %}
+                        {% if c.leads_generated is not null %}
+                            <div class="rpt-camp-meta">{{ translations.leads ?? 'Leads' }} <b>{{ c.leads_generated }}</b> → <b>{{ c.leads_opened ?? 0 }}</b>{% if c.conv is not null %} ({{ c.conv|number_format(0, ',', ' ') }} % {{ translations.conversion ?? 'conversion' }}){% endif %}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+        {% else %}
+        {# ── Sections par boutique ── #}
+        {% for shop in report.shops %}
+        <div class="rpt-shop">
+            <div class="rpt-shop-name">{{ shop.name }}</div>
+            <div class="rpt-shop-body">
+
+                {# Performance & leviers HEXm #}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('hexm', 14) }}{{ translations.performance ?? 'Performance (Hexm)' }}</div>
+                    <div class="rpt-kpis">
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v">{{ (shop.kpis.ca ?? 0)|number_format(0, ',', ' ') }} {{ currency_symbol }}</div>
+                            <div class="rpt-kpi-l">{{ translations.turnover ?? "Chiffre d'affaires" }}</div>
+                        </div>
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v">{{ (shop.kpis.tickets ?? 0)|number_format(0, ',', ' ') }}</div>
+                            <div class="rpt-kpi-l">{{ translations.tickets ?? 'Tickets' }}</div>
+                        </div>
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v">{{ shop.kpis.avg_basket is not null ? (shop.kpis.avg_basket|number_format(2, ',', ' ') ~ ' ' ~ currency_symbol) : '—' }}</div>
+                            <div class="rpt-kpi-l">{{ translations.avg_basket ?? 'Panier moyen' }}</div>
+                        </div>
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v">{{ shop.kpis.products_per_ticket is not null ? shop.kpis.products_per_ticket|number_format(2, ',', ' ') : '—' }}</div>
+                            <div class="rpt-kpi-l">{{ translations.products_per_ticket ?? 'Produits / ticket' }}</div>
+                        </div>
+                    </div>
+
+                    {# Les 6 leviers HEXm (vrais tags/couleurs officiels), résultat de la
+                       période et statut ✓/⚠/● vs moyenne réseau (comme l'écran HEXm). #}
+                    {% if shop.hexm.levers is defined %}
+                        {% set st_icon = {'ok': '✓', 'mid': '⚠', 'bad': '●'} %}
+                        <div class="rpt-hexm">
+                            {% for lev in shop.hexm.levers %}
+                                {% set shown = false %}
+                                {% for k in lev.kpis %}{% if k.value is not null %}{% set shown = true %}{% endif %}{% endfor %}
+                                <div class="rpt-lev rpt-st-{{ lev.status }}{{ shown ? '' : ' rpt-lev--soon' }}">
+                                    <span class="rpt-lev-badge" style="background:{{ lev.color }};">{{ lev.letter ?? lev.num }}</span>
+                                    <span class="rpt-lev-nm">{{ lev.tag_name ?? lev.name }}</span>
+                                    <span class="rpt-lev-kpis">
+                                        {% if shown %}
+                                            {% for k in lev.kpis %}{% if k.value is not null %}<span class="rpt-lev-kpi"><i>{{ k.label }}</i><b class="rpt-v-{{ k.status }}">{{ k.value }}</b></span>{% endif %}{% endfor %}
+                                        {% else %}
+                                            <span class="rpt-lev-soon">{{ translations.data_soon ?? 'données à venir' }}</span>
+                                        {% endif %}
+                                    </span>
+                                    <span class="rpt-lev-st">{{ shown ? (st_icon[lev.status] ?? '') : '' }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                        <div class="rpt-hexm-legend">
+                            <span class="rpt-st-ok">✓ {{ translations.legend_good ?? 'bon' }}</span>
+                            <span class="rpt-st-mid">⚠ {{ translations.legend_mid ?? 'attention' }}</span>
+                            <span class="rpt-st-bad">● {{ translations.legend_bad ?? 'danger' }}</span>
+                            <span>{{ translations.legend_vs ?? 'vs moyenne réseau' }}</span>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {# Objectifs franchisé : Clients / Panier / B2B — réalisé vs N-1 vs objectif #}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('target', 14) }}{{ translations.targets ?? 'Objectifs' }}{% if shop.targets_label %} — {{ shop.targets_label }}{% endif %}</div>
+                    {% if shop.franchise is defined and shop.franchise is not empty %}
+                        <div class="rpt-tbl-wrap">
+                        <table class="rpt-tbl">
+                            <thead><tr>
+                                <th>{{ translations.kpi ?? 'Indicateur' }}</th>
+                                <th class="num">{{ translations.n1 ?? 'N-1' }}</th>
+                                <th class="num">{{ translations.actual ?? 'Réalisé' }}</th>
+                                <th class="num">{{ translations.network ?? 'Réseau' }}</th>
+                                <th class="num">{{ translations.objective ?? 'Objectif' }}</th>
+                            </tr></thead>
+                            <tbody>
+                            {% for k in shop.franchise %}
+                                {% set dec = k.dec ?? ((k.unit == 'amount') ? 2 : 0) %}
+                                {% set u = (k.unit == 'amount') ? ' ' ~ currency_symbol : (k.unit == 'pct' ? ' %' : '') %}
+                                {# Ligne 1 — les données : N-1, réalisé, moyenne réseau, cible. #}
+                                <tr class="rpt-fr-data">
+                                    <td rowspan="2" class="rpt-fr-label">{{ k.label }}</td>
+                                    <td class="num">{{ k.n1 is not null ? (k.n1|number_format(dec, ',', ' ') ~ u) : '—' }}</td>
+                                    <td class="num rpt-cell-main">{{ k.val is not null ? (k.val|number_format(dec, ',', ' ') ~ u) : '—' }}</td>
+                                    <td class="num">{{ k.net is not null ? (k.net|number_format(dec, ',', ' ') ~ u) : '—' }}</td>
+                                    <td class="num">{{ k.obj is not null ? (k.obj|number_format(dec, ',', ' ') ~ u) : '—' }}</td>
+                                </tr>
+                                {# Ligne 2 — les pourcentages : évolution vs N-1, écart vs réseau, niveau vs objectif. #}
+                                <tr class="rpt-fr-pct">
+                                    <td class="num"></td>
+                                    <td class="num">{% if k.evo is not null %}<span class="{{ k.evo >= 0 ? 'rpt-up' : 'rpt-down' }}">{{ k.evo >= 0 ? '▲ +' : '▼ −' }}{{ (k.evo < 0 ? -k.evo : k.evo)|number_format(1, ',', ' ') }} %</span>{% else %}<span class="rpt-fr-dash">—</span>{% endif %}</td>
+                                    <td class="num">{% if k.delta is not null %}<span class="{{ k.delta >= 0 ? 'rpt-up' : 'rpt-down' }}">{{ k.delta >= 0 ? '▲ +' : '▼ −' }}{{ (k.delta < 0 ? -k.delta : k.delta)|number_format(0, ',', ' ') }} %</span>{% else %}<span class="rpt-fr-dash">—</span>{% endif %}</td>
+                                    <td class="num">{% if k.pct is not null %}<span class="rpt-v-{{ k.status }}">{{ k.pct|number_format(0, ',', ' ') }} %</span>{% else %}<span class="rpt-fr-dash">—</span>{% endif %}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                        </div>
+                        <div class="rpt-hexm-legend">
+                            <span><span class="rpt-up">▲</span>/<span class="rpt-down">▼</span> {{ translations.legend_evo ?? 'évol. vs N-1' }} · {{ translations.legend_vs ?? 'vs moyenne réseau' }}</span>
+                            <span class="rpt-st-ok">✓ {{ translations.legend_good ?? 'bon' }}</span>
+                            <span class="rpt-st-mid">⚠ {{ translations.legend_mid ?? 'attention' }}</span>
+                            <span class="rpt-st-bad">● {{ translations.legend_bad ?? 'danger' }}</span>
+                            <span>{{ translations.legend_vs_obj ?? 'vs objectif' }}</span>
+                        </div>
+                    {% else %}
+                        <div class="rpt-empty">{{ translations.no_targets ?? 'Aucun objectif défini.' }}</div>
+                    {% endif %}
+                </div>
+
+                {# Comparaison structurée boutique / réseau (rapport mensuel) #}
+                {% if shop.compare is defined and shop.compare is not null %}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('network', 14) }}{{ translations.compare_structured ?? 'Comparaison boutique / réseau' }}</div>
+                    <div class="rpt-cmp-chips">
+                        {% if shop.compare.share_pct is not null %}<span class="rpt-chip"><i>{{ translations.cmp_share ?? 'Part du CA réseau' }}</i><b>{{ shop.compare.share_pct|number_format(1, ',', ' ') }} %</b></span>{% endif %}
+                        {% if shop.compare.rank_ca %}<span class="rpt-chip"><i>{{ translations.cmp_rank_ca ?? 'Rang CA' }}</i><b>{{ shop.compare.rank_ca[0] }} / {{ shop.compare.rank_ca[1] }}</b></span>{% endif %}
+                        {% if shop.compare.rank_evo %}<span class="rpt-chip"><i>{{ translations.cmp_rank_evo ?? 'Rang évolution' }}</i><b>{{ shop.compare.rank_evo[0] }} / {{ shop.compare.rank_evo[1] }}</b></span>{% endif %}
+                        {% if shop.compare.rank_basket %}<span class="rpt-chip"><i>{{ translations.cmp_rank_basket ?? 'Rang panier' }}</i><b>{{ shop.compare.rank_basket[0] }} / {{ shop.compare.rank_basket[1] }}</b></span>{% endif %}
+                    </div>
+                    <div class="rpt-tblwrap">
+                    <table class="rpt-tbl">
+                        <thead><tr><th></th><th class="num">{{ translations.shop ?? 'Boutique' }}</th><th class="num">{{ translations.cmp_network ?? 'Réseau (moy.)' }}</th><th class="num">Δ</th></tr></thead>
+                        <tbody>
+                        {% for r in shop.compare.rows %}
+                            <tr>
+                                <td>{{ r.label }}</td>
+                                <td class="num"><b>
+                                    {%- if r.shop is null -%}—
+                                    {%- elseif r.unit == 'pct' -%}{{ r.shop >= 0 ? '+' : '' }}{{ r.shop|number_format(r.dec, ',', ' ') }} %
+                                    {%- elseif r.unit == 'amount' -%}{{ r.shop|number_format(r.dec, ',', ' ') }} {{ currency_symbol }}
+                                    {%- else -%}{{ r.shop|number_format(r.dec, ',', ' ') }}
+                                    {%- endif -%}
+                                </b></td>
+                                <td class="num">
+                                    {%- if r.net is null -%}—
+                                    {%- elseif r.unit == 'pct' -%}{{ r.net >= 0 ? '+' : '' }}{{ r.net|number_format(r.dec, ',', ' ') }} %
+                                    {%- elseif r.unit == 'amount' -%}{{ r.net|number_format(r.dec, ',', ' ') }} {{ currency_symbol }}
+                                    {%- else -%}{{ r.net|number_format(r.dec, ',', ' ') }}
+                                    {%- endif -%}
+                                </td>
+                                <td class="num">
+                                    {%- if r.delta is null -%}<span class="rpt-v-nd">—</span>
+                                    {%- else -%}
+                                        {%- set dcls = r.delta > 0.05 ? 'ok' : (r.delta < -0.05 ? 'bad' : 'nd') -%}
+                                        <span class="rpt-v-{{ dcls }}">{{ r.delta >= 0 ? '+' : '' }}{{ r.delta|number_format(1, ',', ' ') }} {{ r.unit == 'pct' ? 'pts' : '%' }}</span>
+                                    {%- endif -%}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                    {% if shop.compare.categories is not null and shop.compare.categories is not empty %}
+                    <div class="rpt-cmp-sub">{{ translations.cmp_categories ?? 'Catégories de ventes — part du CA' }}</div>
+                    <div class="rpt-tblwrap">
+                    <table class="rpt-tbl">
+                        <thead><tr><th>{{ translations.cmp_category ?? 'Catégorie' }}</th><th class="num">{{ translations.shop ?? 'Boutique' }}</th><th class="num">{{ translations.cmp_network ?? 'Réseau' }}</th><th class="num">Δ pts</th></tr></thead>
+                        <tbody>
+                        {% for c in shop.compare.categories %}
+                            <tr>
+                                <td>{{ c.name }}</td>
+                                <td class="num"><b>{{ c.shop_pct|number_format(1, ',', ' ') }} %</b></td>
+                                <td class="num">{{ c.net_pct is null ? '—' : c.net_pct|number_format(1, ',', ' ') ~ ' %' }}</td>
+                                <td class="num">
+                                    {%- if c.delta is null -%}<span class="rpt-v-nd">—</span>
+                                    {%- else -%}
+                                        {%- set ccls = c.delta > 0.5 ? 'ok' : (c.delta < -0.5 ? 'bad' : 'nd') -%}
+                                        <span class="rpt-v-{{ ccls }}">{{ c.delta >= 0 ? '+' : '' }}{{ c.delta|number_format(1, ',', ' ') }}</span>
+                                    {%- endif -%}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {# Analyse rentabilité — heatmap de marge (mensuel et hebdo) #}
+                {% if shop.heatmap is defined and shop.heatmap is not null %}
+                {% set wd_names = [
+                    translations.wd_long_mon ?? 'Lundi',    translations.wd_long_tue ?? 'Mardi',
+                    translations.wd_long_wed ?? 'Mercredi', translations.wd_long_thu ?? 'Jeudi',
+                    translations.wd_long_fri ?? 'Vendredi', translations.wd_long_sat ?? 'Samedi',
+                    translations.wd_long_sun ?? 'Dimanche'
+                ] %}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('bar-chart', 14) }}{{ shop.heatmap.basis == 'net' ? (translations.rentability ?? 'Analyse rentabilité — résultat net') : (translations.rentability_gross ?? 'Analyse rentabilité — marge brute') }}
+                        {% if shop.heatmap.totals.pct is not null %}<span style="margin-left:auto;font-weight:800;color:#212529;">{{ shop.heatmap.totals.pct|number_format(1, ',', ' ') }} %</span>{% endif %}
+                    </div>
+
+                    {% if shop.heatmap.scope == 'month' %}
+                    <div class="rpt-cmp-sub">{{ translations.hm_month_day ?? 'Mois / jour' }}</div>
+                    <div class="rpt-cal"
+                         data-notes="{{ (shop.notes_by_day ?? {})|json_encode|e('html_attr') }}"
+                         data-hm="{{ {basis: shop.heatmap.basis, lp: shop.heatmap.labour_pct, op: shop.heatmap.overhead_pct, src: shop.heatmap.fixed_src, srcm: shop.heatmap.fixed_src_month}|json_encode|e('html_attr') }}">
+                        {% for w in [translations.wd_mon ?? 'L', translations.wd_tue ?? 'M', translations.wd_wed ?? 'M', translations.wd_thu ?? 'J', translations.wd_fri ?? 'V', translations.wd_sat ?? 'S', translations.wd_sun ?? 'D'] %}<div class="wd">{{ w }}</div>{% endfor %}
+                        {% if shop.heatmap.days[0].wd > 1 %}{% for i in 1..(shop.heatmap.days[0].wd - 1) %}<div class="dcell blank"></div>{% endfor %}{% endif %}
+                        {% for d in shop.heatmap.days %}
+                            <div class="dcell {{ d.color is null ? 'hm-nd' : '' }}"
+                                 {% if d.color is not null %}style="background:{{ d.color }};"{% endif %}
+                                 title="{{ d.date }}{{ d.pct is not null ? ' — ' ~ d.pct|number_format(1, ',', ' ') ~ ' %' : '' }}"
+                                 {% if d.pct is not null %}data-d="{{ {date: d.date, ca: d.ca, mv: d.mv, g: d.gross_pct, n: d.pct, lab: d.lab ?? null, ovh: d.ovh ?? null, lr: d.lab_real ?? false}|json_encode|e('html_attr') }}" role="button" tabindex="0"{% endif %}>
+                                <span class="dn">{{ d.num }}</span>
+                                <span class="dp">{{ d.pct is null ? '' : d.pct|number_format(0, ',', ' ') ~ '%' }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    {# Jour de semaine : moyenne du mois (tous les lundis…) en
+                       mensuel, jours de la semaine en hebdo. #}
+                    <div class="rpt-cmp-sub">{{ shop.heatmap.scope == 'month'
+                        ? (translations.hm_weekday_month ?? 'Jour de semaine — moyenne du mois')
+                        : (translations.hm_weekday_week ?? 'Jour de semaine') }}</div>
+                    <div class="rpt-wd">
+                        {% for d in shop.heatmap.weekdays %}
+                            {% set nm = wd_names[d.wd - 1] %}
+                            <div class="c {{ d.color is null ? 'hm-nd' : '' }}"
+                                 {% if d.color is not null %}style="background:{{ d.color }};"{% endif %}
+                                 title="{{ nm }}{{ d.pct is not null ? ' — ' ~ d.pct|number_format(1, ',', ' ') ~ ' %' : '' }}"
+                                 {% if d.detail is not null %}data-wd="{{ d.detail|merge({label: nm})|json_encode|e('html_attr') }}" role="button" tabindex="0"{% endif %}>
+                                <span class="l">{{ nm|slice(0, 3) }}</span>
+                                <span class="v">{{ d.pct is null ? '—' : d.pct|number_format(1, ',', ' ') ~ ' %' }}</span>
+                                {% if shop.heatmap.scope == 'month' and d.days > 0 %}
+                                    <span class="n">{{ d.days }} {{ translations.days_short ?? 'j' }}</span>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="rpt-cmp-sub">{{ translations.hm_week_part ?? 'Semaine / période' }}</div>
+                    <div class="rpt-tblwrap">
+                    <table class="rpt-tbl">
+                        <thead><tr>
+                            <th>{{ translations.week ?? 'Semaine' }}</th>
+                            <th class="num">{{ shop.heatmap.labels.matin }}</th>
+                            <th class="num">{{ shop.heatmap.labels.midi }}</th>
+                            <th class="num">{{ shop.heatmap.labels.apm }}</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for w in shop.heatmap.weeks %}
+                            <tr>
+                                <td style="white-space:nowrap;font-weight:700;">{{ w.label }}</td>
+                                {% for slot in ['matin', 'midi', 'apm'] %}
+                                    {% set v = attribute(w, slot) %}
+                                    {% set clr = attribute(w, 'color_' ~ slot) %}
+                                    {% set det = attribute(w, 'd_' ~ slot) ?? null %}
+                                    <td class="num">
+                                        <span class="rpt-hmv {{ clr is null ? 'hm-nd' : '' }}"
+                                              {% if clr is not null %}style="background:{{ clr }};"{% endif %}
+                                              {% if det is not null %}data-slot="{{ det|merge({label: attribute(shop.heatmap.labels, slot), week: w.label})|json_encode|e('html_attr') }}" role="button" tabindex="0"{% endif %}>{{ v is null ? '—' : v|number_format(1, ',', ' ') ~ ' %' }}</span>
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    </div>
+
+                    <div class="rpt-hm-legend">
+                        {% for b in shop.heatmap.bands %}
+                            <span><span class="sw" style="background:{{ b.color }};"></span> {{ b.label }}</span>
+                        {% endfor %}
+                        {% if shop.heatmap.basis == 'net' %}
+                            <span>· {{ translations.hm_note ?? 'résultat net = marge brute − labour − overhead (répartis par jour d\'ouverture ; créneaux par heures actives)' }}{% if shop.heatmap.labour_real %} — {{ translations.hm_labour_real ?? 'labour réel du jour' }}{% endif %}{% if shop.heatmap.fixed_src == 'current_month' %} — {{ translations.hm_src_current ?? 'structure de coûts du mois courant' }}{% elseif shop.heatmap.fixed_src == 'snapshot' %} — {{ translations.hm_src_snapshot ?? 'structure de coûts de' }} {{ shop.heatmap.fixed_src_month }}{% endif %}</span>
+                        {% else %}
+                            <span>· {{ translations.hm_note_gross ?? 'marge brute (CA − coût matière), échelle relative au mois — labour/overhead indisponibles' }}</span>
+                        {% endif %}
+                        {% if (shop.heatmap.hrs_snapped ?? 0) > 0 %}
+                            <span>· {{ translations.hm_hrs_snapped ?? 'heures d\'ouverture hors plages configurées : rattachées au créneau le plus proche' }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {# Notes & photos #}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('square-pen', 14) }}{{ translations.notes_photos ?? 'Notes & photos' }} ({{ shop.notes|length }})</div>
+                    {% if shop.notes is empty %}
+                        <div class="rpt-empty">{{ translations.no_notes ?? 'Aucune note sur la période.' }}</div>
+                    {% else %}
+                        {% for n in shop.notes %}
+                        <div class="rpt-note">
+                            <div class="rpt-note-meta">
+                                {{ n.created_at|slice(0,16)|replace({'T': ' '}) }}
+                                {% if n.type_name %}· <span class="rpt-badge">{{ n.type_name }}</span>{% endif %}
+                            </div>
+                            {% if n.content %}<p class="rpt-note-text">{{ n.content }}</p>{% endif %}
+                            {% if n.photos_view is not empty %}
+                                <div class="rpt-thumbs">
+                                    {% for p in n.photos_view %}<img class="rpt-thumb" src="{{ p.url }}" alt="{{ translations.photo_alt ?? 'photo' }}" loading="lazy">{% endfor %}
+                                </div>
+                            {% endif %}
+                            {# Commentaires (filles) de la note #}
+                            {% if n.comments_view is defined and n.comments_view is not empty %}
+                                <div class="rpt-replies">
+                                    {% for c in n.comments_view %}
+                                    <div class="rpt-reply">
+                                        <div class="rpt-reply-meta">{{ c.author ?: (translations.consultant ?? 'Consultant') }} · {{ (c.created_at ?? '')|slice(0,16)|replace({'T': ' '}) }}</div>
+                                        {% if c.content %}<p class="rpt-reply-text">{{ c.content }}</p>{% endif %}
+                                        {% if c.photos_view is not empty %}
+                                            <div class="rpt-thumbs">
+                                                {% for p in c.photos_view %}<img class="rpt-thumb" src="{{ p.url }}" alt="{{ translations.photo_alt ?? 'photo' }}" loading="lazy">{% endfor %}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+
+                {# Réclamations fournisseurs #}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('circle-alert', 14) }}{{ translations.supplier_claims ?? 'Réclamations fournisseurs' }}</div>
+                    {% if shop.claims_by_supplier is empty %}
+                        <div class="rpt-empty">{{ translations.no_claims ?? 'Aucune réclamation sur la période.' }}</div>
+                    {% else %}
+                        {% for supplier, claims in shop.claims_by_supplier %}
+                            <div class="rpt-supplier">{{ icons.svg('package', 13) }} {{ supplier }} ({{ claims|length }})</div>
+                            <table class="rpt-tbl">
+                                <tbody>
+                                {% for c in claims %}
+                                    <tr>
+                                        <td style="width:88px;white-space:nowrap;color:#6c757d;">{{ (c.reported_at ?? '')|slice(0,10) }}</td>
+                                        <td>{{ c.material_name ?? c.complaint_key ?? '—' }}{% if c.qty is defined and c.qty %} <span style="color:#6c757d;">({{ c.qty }}{{ c.unit_name is defined ? ' ' ~ c.unit_name : '' }})</span>{% endif %}</td>
+                                        <td class="num"><span class="rpt-badge">{{ c.status ?? 'NEW' }}</span></td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        {% endfor %}
+                    {% endif %}
+                </div>
+
+                {# Campagnes commerciales (rapport mensuel) #}
+                {% if shop.campaigns is defined and shop.campaigns is not null %}
+                <div class="rpt-sec">
+                    <div class="rpt-sec-h">{{ icons.svg('tag', 14) }}{{ translations.campaigns ?? 'Campagnes commerciales' }}</div>
+                    {% if shop.campaigns is empty %}
+                        <div class="rpt-empty">{{ translations.no_campaigns ?? 'Aucune campagne sur la période.' }}</div>
+                    {% else %}
+                    {% for c in shop.campaigns %}
+                        {% set cst = c.pct is null ? 'nd' : (c.pct >= 95 ? 'ok' : (c.pct >= 80 ? 'mid' : 'bad')) %}
+                        <div class="rpt-camp">
+                            <div class="rpt-camp-h">
+                                <span class="rpt-camp-nm">{{ c.name }}</span>
+                                {% if c.type %}<span class="rpt-camp-type">{{ c.type }}</span>{% endif %}
+                                <span class="rpt-camp-pct rpt-v-{{ cst }}">{{ c.pct is not null ? (c.pct|number_format(0, ',', ' ') ~ ' %') : '—' }}</span>
+                            </div>
+                            {% if c.target is not null %}
+                                <div class="rpt-camp-bar"><i class="rpt-fill-{{ cst }}" style="width:{{ c.pct is null ? 0 : (c.pct > 100 ? 100 : c.pct)|round }}%;"></i></div>
+                                <div class="rpt-camp-meta">{{ translations.turnover ?? 'CA' }} <b>{{ (c.actual ?? 0)|number_format(0, ',', ' ') }} {{ currency_symbol }}</b> / {{ c.target|number_format(0, ',', ' ') }} {{ currency_symbol }}</div>
+                            {% endif %}
+                            {% if c.leads_generated is not null %}
+                                <div class="rpt-camp-meta">{{ translations.leads ?? 'Leads' }} <b>{{ c.leads_generated }}</b> → <b>{{ c.leads_opened ?? 0 }}</b>{% if c.conv is not null %} ({{ c.conv|number_format(0, ',', ' ') }} % {{ translations.conversion ?? 'conversion' }}){% endif %}</div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                    {% endif %}
+                </div>
+                {% endif %}
+
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        {# ── Demandes (Helpdesk) ── #}
+        <div class="rpt-shop">
+            <div class="rpt-shop-name">{{ icons.svg('life-buoy', 15) }} {{ translations.demandes ?? 'Demandes (Helpdesk)' }} ({{ report.demandes|length }})</div>
+            <div class="rpt-shop-body">
+                {% if report.demandes is empty %}
+                    <div class="rpt-empty">{{ translations.no_demandes ?? 'Aucune demande sur la période.' }}</div>
+                {% else %}
+                    <table class="rpt-tbl">
+                        <thead><tr>
+                            <th style="width:78px;">{{ translations.date ?? 'Date' }}</th>
+                            <th>{{ translations.request ?? 'Demande' }}</th>
+                            <th>{{ translations.shop ?? 'Boutique' }}</th>
+                            <th class="num">{{ translations.status ?? 'Statut' }}</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for d in report.demandes %}
+                            <tr>
+                                <td style="white-space:nowrap;color:#6c757d;">{{ (d.created_at ?? '')|slice(0,10) }}</td>
+                                <td>
+                                    <b>{{ d.title ?? d.ref ?? d.subject ?? ('#' ~ (d.id ?? '')) }}</b>
+                                    {% if d.requester_name is defined and d.requester_name %}<br><span style="color:#6c757d;font-size:.72rem;">{{ translations.requested_by ?? 'Demandé par' }} {{ d.requester_name }}</span>{% endif %}
+                                </td>
+                                <td style="font-size:.78rem;">{{ d.shop_name ?? '—' }}</td>
+                                <td class="num"><span class="rpt-badge">{{ d.status ?? '—' }}</span></td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </div>
+        </div>
+
+        {# ── Tâches réalisées ── #}
+        <div class="rpt-shop">
+            {% set ts = report.tasks_shop %}
+            <div class="rpt-shop-name">{{ icons.svg('square-check', 15) }}
+                {%- if ts %} {{ translations.shop_tasks ?? 'Tâches de la boutique' }} ({{ ts.totals.done }}/{{ ts.totals.planned }})
+                {%- else %} {{ translations.my_tasks ?? 'Mes tâches consultant' }} ({{ report.tasks_done|length }}){% endif %}
+            </div>
+            <div class="rpt-shop-body">
+            {% if ts %}
+                {# Rapport de BOUTIQUE : deux chiffres, et c'est tout. Ce qu'on
+                   veut savoir d'un coup d'œil, c'est si la boutique a fait ses
+                   tâches et combien n'étaient pas conformes. Le détail vit dans
+                   le rapport Checklist Tâches. #}
+                {% if ts.totals.planned == 0 %}
+                    {# Zéro tâche planifiée est une AFFIRMATION. Elle n'est vraie
+                       que si l'API a bien été interrogée et n'a rien rendu :
+                       sinon c'est une panne, et le rapport doit le dire plutôt
+                       que d'accuser la boutique. #}
+                    <div class="rpt-empty">
+                        {{ translations.no_checklist ?? 'Aucune checklist planifiée sur la période.' }}
+                        {% if ts.diag is defined %}
+                            <div style="margin-top:6px;font-size:.7rem;color:#8a827a;">
+                                {{ ts.diag.days_asked }} {{ translations.days_asked ?? 'jour(s) demandé(s)' }} ·
+                                {{ ts.diag.days_fetched }} {{ translations.days_fetched ?? 'relu(s) à l’API' }}
+                                {%- if ts.diag.days_fetched == 0 %} —
+                                    {{ translations.all_from_cache ?? 'tous lus en cache local' }}{% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    {% set nc_pct = ts.totals.reviewed > 0 ? (ts.totals.nc / ts.totals.reviewed * 100) : null %}
+                    <div class="rpt-kpis">
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v">{{ ts.totals.done }} / {{ ts.totals.planned }}
+                                <span style="font-size:.9rem;color:{{
+                                    ts.totals.pct_done >= 90 ? '#1f9d55' : (ts.totals.pct_done >= 75 ? '#e08e0b' : '#c0392b') }};">
+                                    {{- ts.totals.pct_done is null ? '' : ' · ' ~ ts.totals.pct_done|number_format(0, ',', ' ') ~ ' %' }}</span>
+                            </div>
+                            <div class="rpt-kpi-l">{{ translations.tasks_done_lbl ?? 'Tâches faites' }}</div>
+                        </div>
+                        <div class="rpt-kpi">
+                            <div class="rpt-kpi-v" style="color:{{ ts.totals.nc > 0 ? '#c0392b' : '#1f9d55' }};">
+                                {{ ts.totals.nc }}
+                                {%- if nc_pct is not null %} <span style="font-size:.9rem;">· {{ nc_pct|number_format(0, ',', ' ') }} %</span>{% endif %}
+                            </div>
+                            <div class="rpt-kpi-l">{{ translations.tasks_nc_lbl ?? 'Tâches non conformes' }}</div>
+                        </div>
+                    </div>
+
+                    {# Le pourcentage de non-conformes se rapporte aux tâches
+                       ÉVALUÉES : sur les tâches faites, il serait flatté par
+                       tout ce que le consultant n'a pas encore relu. #}
+                    {% if ts.totals.reviewed < ts.totals.done %}
+                        <div style="font-size:.7rem;color:#8a827a;margin-top:6px;font-style:italic;">
+                            {{ translations.nc_base ?? 'Non-conformité rapportée aux' }} {{ ts.totals.reviewed }}
+                            {{ translations.reviewed_tasks ?? 'tâche(s) évaluée(s)' }} ;
+                            {{ ts.totals.done - ts.totals.reviewed }} {{ translations.not_reviewed_yet ?? 'sans avis à ce jour.' }}
+                        </div>
+                    {% endif %}
+                    {% if ts.totals.blocking_missed > 0 %}
+                        <div style="font-size:.72rem;color:#8D1D2C;margin-top:6px;font-weight:700;">
+                            {{ ts.totals.blocking_missed }} {{ translations.blocking_missed_note ??
+                                'tâche(s) obligatoire(s) non réalisée(s) sur la période.' }}
+                        </div>
+                    {% endif %}
+
+                    <div style="margin-top:10px;font-size:.78rem;" class="rpt-noprint">
+                        <a href="{{ ROOT }}/reports/checklist/month?scope={{ report.scope.shop_id }}">
+                            {{ translations.see_ck_report ?? 'Voir le rapport Checklist Tâches' }} ↗</a>
+                    </div>
+                {% endif %}
+            {% elseif report.tasks_done is empty %}
+                    {# « Aucune tâche réalisée » est une affirmation. Elle est
+                       fausse quand des tâches sont faites mais hors période, ou
+                       quand l'endpoint des réalisations n'a pas répondu : dans
+                       ces deux cas le rapport doit dire ce qu'il sait. #}
+                    {% set d = report.tasks_done_diag ?? {} %}
+                    <div class="rpt-empty">
+                        {% if (d.done ?? 0) == 0 %}
+                            {{ translations.no_tasks_done ?? 'Aucune tâche assignée à votre poste sur la période.' }}
+                        {% elseif (d.resolved ?? 0) == 0 %}
+                            {{ d.done }} {{ translations.tasks_unresolved ??
+                                'tâche(s) marquée(s) comme faites, mais le détail de leur réalisation n’a pas pu être lu — donc aucune date pour les situer dans la période.' }}
+                        {% else %}
+                            {{ d.done }} {{ translations.tasks_out_of_period ??
+                                'tâche(s) faites au total, aucune réalisée dans la période du rapport.' }}
+                        {% endif %}
+                        {% if d.truncated ?? false %}
+                            <div style="margin-top:6px;color:#8D1D2C;">{{ translations.tasks_truncated ??
+                                'Liste tronquée : seules les premières réalisations ont été lues.' }}</div>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <table class="rpt-tbl">
+                        <thead><tr>
+                            <th style="width:88px;">{{ translations.date ?? 'Date' }}</th>
+                            <th>{{ translations.task ?? 'Tâche' }}</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for t in report.tasks_done %}
+                            <tr>
+                                <td style="white-space:nowrap;color:#6c757d;">{{ (t.completed_at ?? '')|slice(0,10) }}</td>
+                                <td>{{ t.name }}{% if t.category %} <span style="color:#6c757d;font-size:.74rem;">· {{ t.category }}</span>{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                {% endif %}
+            </div>
+        </div>
+
+    </td></tr></tbody></table>
+    </div>
+    {% endif %}
+
+</div>
+
+{# Micro P&L d'un jour — ouvert au clic sur une cellule de la heatmap. #}
+<div class="rpt-hm-modal rpt-noprint" id="hmModal" hidden>
+    <div class="bg" id="hmMBg"></div>
+    <div class="card" role="dialog" aria-modal="true">
+        <div class="hd"><b id="hmMTitle"></b><button type="button" id="hmMClose" aria-label="{{ translations.close ?? 'Fermer' }}">×</button></div>
+        <table class="rpt-pnl-t"><tbody id="hmMPnl"></tbody></table>
+        <div class="rpt-pnl-note" id="hmMNote"></div>
+        <div id="hmMNotes"></div>
+    </div>
+</div>
+
+{# Onglets de la vue réseau : bascule client-side (toggle). #}
+<script>
+(function () {
+    var tabs = document.querySelectorAll('.rpt-tab');
+    var views = document.querySelectorAll('.rpt-tabview');
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () {
+            var name = t.getAttribute('data-tab');
+            tabs.forEach(function (x) { x.classList.toggle('is-active', x === t); });
+            views.forEach(function (v) { v.hidden = v.getAttribute('data-tab') !== name; });
+        });
+    });
+})();
+
+// ── Micro P&L jour : CA − coût matière = marge brute − labour − overhead
+//    = résultat net — pour vérifier le calcul de chaque cellule.
+(function () {
+    var modal = document.getElementById('hmModal');
+    if (!modal) return;
+    var CUR = {{ (currency_symbol ?: '€')|json_encode|raw }};
+    var L = {
+        ca:       {{ (translations.pnl_ca ?? "Chiffre d'affaires")|json_encode|raw }},
+        material: {{ (translations.pnl_material ?? 'Coût matière')|json_encode|raw }},
+        gross:    {{ (translations.pnl_gross ?? 'Marge brute')|json_encode|raw }},
+        labour:   {{ (translations.pnl_labour ?? 'Labour (mois ÷ jours ouverts)')|json_encode|raw }},
+        labourReal: {{ (translations.pnl_labour_real ?? 'Labour (réel du jour)')|json_encode|raw }},
+        overhead: {{ (translations.pnl_overhead ?? 'Overhead (mois ÷ jours ouverts)')|json_encode|raw }},
+        net:      {{ (translations.pnl_net ?? 'Résultat net')|json_encode|raw }},
+        allocNote:{{ (translations.pnl_alloc_note ?? "Labour et overhead du mois répartis par jour d'ouverture")|json_encode|raw }},
+        allocNoteReal: {{ (translations.pnl_alloc_note_real ?? "Labour réel du jour ; overhead du mois réparti par jour d'ouverture")|json_encode|raw }},
+        srcCur:   {{ (translations.hm_src_current ?? 'structure de coûts du mois courant')|json_encode|raw }},
+        srcSnap:  {{ (translations.hm_src_snapshot ?? 'structure de coûts de')|json_encode|raw }},
+        hours:    {{ (translations.pnl_hours ?? 'Heures actives')|json_encode|raw }},
+        {# Créneaux : l'assiette n'est pas « mois ÷ jours ouverts » mais
+           « semaine au prorata des heures actives » → libellés neutres. #}
+        labourSlot:   {{ (translations.pnl_labour_slot ?? 'Labour du créneau')|json_encode|raw }},
+        overheadSlot: {{ (translations.pnl_overhead_slot ?? 'Overhead du créneau')|json_encode|raw }},
+        wdNote:   {{ (translations.pnl_wd_note ?? 'Cumul des %d jours de ce jour de semaine sur la période (moyenne pondérée par le CA)')|json_encode|raw }},
+        slotNote: {{ (translations.pnl_slot_note ?? "Labour et overhead de la semaine répartis entre les créneaux au prorata des HEURES ACTIVES")|json_encode|raw }},
+        slotGross:{{ (translations.pnl_slot_gross ?? 'Labour/overhead indisponibles — marge brute du créneau uniquement.')|json_encode|raw }},
+        grossNote:{{ (translations.pnl_gross_note ?? 'Labour/overhead indisponibles — marge brute uniquement.')|json_encode|raw }},
+        dayNotes: {{ (translations.day_notes ?? 'Commentaires du jour')|json_encode|raw }}
+    };
+    var nf = new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var eur = function (v) { return nf.format(v) + ' ' + CUR; };
+    var pctf = function (v) { return String(Math.round(v * 10) / 10).replace('.', ',') + ' %'; };
+    var nfh = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 1 });
+    var hf  = function (v) { return nfh.format(v) + ' h'; };
+
+    function row(op, label, val, pct, cls) {
+        return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="op">' + op + '</td><td>' + label
+            + (pct != null ? ' <span style="color:#9a9086;font-size:.7rem;">(' + pctf(pct) + ')</span>' : '')
+            + '</td><td class="num">' + val + '</td></tr>';
+    }
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+    function open(cell) {
+        var d, hm, notes;
+        try {
+            d = JSON.parse(cell.getAttribute('data-d'));
+            var cal = cell.closest('.rpt-cal');
+            hm = JSON.parse(cal.getAttribute('data-hm') || '{}');
+            notes = JSON.parse(cal.getAttribute('data-notes') || '{}');
+        } catch (e) { return; }
+        if (!d || d.ca == null) return;
+
+        var dt = new Date(d.date + 'T00:00:00');
+        document.getElementById('hmMTitle').textContent =
+            new Intl.DateTimeFormat(document.documentElement.lang || 'fr', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(dt);
+
+        var ca = d.ca, mv = d.mv != null ? d.mv : (d.g != null ? ca * d.g / 100 : null);
+        var h = row('', L.ca, eur(ca), null, '');
+        var note = '';
+        if (mv != null) {
+            h += row('−', L.material, eur(ca - mv), null, '');
+            h += row('=', L.gross, eur(mv), d.g, 'sub');
+            if (hm.basis === 'net' && d.lab != null && d.ovh != null) {
+                var lab = d.lab, ovh = d.ovh;
+                var net = mv - lab - ovh;
+                h += row('−', d.lr ? L.labourReal : L.labour, eur(lab), ca > 0 ? lab / ca * 100 : null, '');
+                h += row('−', L.overhead, eur(ovh), ca > 0 ? ovh / ca * 100 : null, '');
+                h += row('=', L.net, '<span style="color:' + (net >= 0 ? '#2D7A3E' : '#c0182b') + ';">' + eur(net) + '</span>', d.n, 'net');
+                note = (d.lr ? L.allocNoteReal : L.allocNote)
+                    + (hm.src === 'current_month' ? ' — ' + L.srcCur : '')
+                    + (hm.src === 'snapshot' && hm.srcm ? ' — ' + L.srcSnap + ' ' + hm.srcm : '')
+                    + '.';
+            } else {
+                note = L.grossNote;
+            }
+        }
+        document.getElementById('hmMPnl').innerHTML = h;
+        document.getElementById('hmMNote').textContent = note;
+
+        var host = document.getElementById('hmMNotes');
+        var list = notes[d.date] || [];
+        host.innerHTML = list.length
+            ? '<div class="rpt-pnl-nh">' + L.dayNotes + ' (' + list.length + ')</div>'
+              + list.map(function (c) {
+                    return '<div class="rpt-pnl-cm"><div class="m">' + esc(c.by || '') + (c.time ? ' · ' + esc(c.time) : '') + '</div>' + esc(c.text) + '</div>';
+                }).join('')
+            : '';
+        modal.hidden = false;
+    }
+    function close() { modal.hidden = true; }
+
+    // ── Modale d'un CRÉNEAU (matin / midi / après-midi d'une semaine) ──
+    function openSlot(cell) {
+        var d;
+        try { d = JSON.parse(cell.getAttribute('data-slot')); } catch (e) { return; }
+        if (!d || d.ca == null) { return; }
+
+        document.getElementById('hmMTitle').textContent = (d.label || '') + ' · ' + (d.week || '');
+
+        var h = row('', L.ca, eur(d.ca), null, '');
+        h += row('−', L.material, eur(d.material), null, '');
+        h += row('=', L.gross, eur(d.mv), d.gross_pct, 'sub');
+        var note;
+        if (d.lab != null && d.ovh != null) {
+            h += row('−', L.labourSlot, eur(d.lab), d.ca > 0 ? d.lab / d.ca * 100 : null, '');
+            h += row('−', L.overheadSlot, eur(d.ovh), d.ca > 0 ? d.ovh / d.ca * 100 : null, '');
+            h += row('=', L.net, '<span style="color:' + (d.net >= 0 ? '#2D7A3E' : '#c0182b') + ';">' + eur(d.net) + '</span>', d.net_pct, 'net');
+            note = L.slotNote + ' (' + hf(d.hrs) + ' / ' + hf(d.hrs_total) + ').';
+        } else {
+            note = L.slotGross;
+        }
+        h += row('', L.hours, hf(d.hrs) + (d.hrs_total ? ' / ' + hf(d.hrs_total) : ''), null, '');
+
+        document.getElementById('hmMPnl').innerHTML = h;
+        document.getElementById('hmMNote').textContent = note;
+        document.getElementById('hmMNotes').innerHTML = '';   // pas de note par créneau
+        modal.hidden = false;
+    }
+
+    // ── Modale d'un JOUR DE SEMAINE (moyenne du mois, ou le jour en hebdo) ──
+    function openWd(cell) {
+        var d;
+        try { d = JSON.parse(cell.getAttribute('data-wd')); } catch (e) { return; }
+        if (!d || d.ca == null) { return; }
+
+        document.getElementById('hmMTitle').textContent = d.label || '';
+
+        var h = row('', L.ca, eur(d.ca), null, '');
+        h += row('−', L.material, eur(d.material), null, '');
+        h += row('=', L.gross, eur(d.mv), d.gross_pct, 'sub');
+        var note;
+        if (d.lab != null && d.ovh != null) {
+            h += row('−', L.labour, eur(d.lab), d.ca > 0 ? d.lab / d.ca * 100 : null, '');
+            h += row('−', L.overhead, eur(d.ovh), d.ca > 0 ? d.ovh / d.ca * 100 : null, '');
+            h += row('=', L.net, '<span style="color:' + (d.net >= 0 ? '#2D7A3E' : '#c0182b') + ';">' + eur(d.net) + '</span>', d.net_pct, 'net');
+            note = d.days > 1 ? L.wdNote.replace('%d', d.days) : L.allocNote;
+        } else {
+            note = L.grossNote;
+        }
+
+        document.getElementById('hmMPnl').innerHTML = h;
+        document.getElementById('hmMNote').textContent = note;
+        document.getElementById('hmMNotes').innerHTML = '';
+        modal.hidden = false;
+    }
+
+    function dispatch(target) {
+        if (!target || !target.closest) { return false; }
+        var cell = target.closest('.rpt-cal .dcell[data-d]');
+        if (cell) { open(cell); return true; }
+        var slot = target.closest('.rpt-hmv[data-slot]');
+        if (slot) { openSlot(slot); return true; }
+        var wd = target.closest('.rpt-wd .c[data-wd]');
+        if (wd) { openWd(wd); return true; }
+        return false;
+    }
+    document.addEventListener('click', function (e) { dispatch(e.target); });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !modal.hidden) close();
+        if (e.key === 'Enter') { dispatch(e.target); }
+    });
+    document.getElementById('hmMBg').addEventListener('click', close);
+    document.getElementById('hmMClose').addEventListener('click', close);
+})();
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Partage d'un rapport mensuel par lien.
+
+   Le rapport est FIGÉ côté serveur au moment du clic : la page publique
+   n'appellera jamais l'API. C'est pourquoi la génération prend une seconde ou
+   deux — elle construit les deux rapports du mois. */
+(function () {
+    var bouton = document.getElementById('rptShare');
+    if (!bouton) { return; }
+    var ROOT  = window.__consultantRoot || '';
+    var boite = document.getElementById('rptShareBox');
+    var champ = document.getElementById('rptShareUrl');
+    var msg   = document.getElementById('rptShareMsg');
+    var exp   = document.getElementById('rptShareExp');
+    var jeton = null;
+
+    function dire(texte, erreur) {
+        boite.hidden = false;
+        boite.classList.toggle('ko', !!erreur);
+        msg.textContent = texte;
+    }
+
+    bouton.addEventListener('click', function () {
+        bouton.disabled = true;
+        dire({{ (translations.share_building ?? 'Génération du rapport…')|json_encode|raw }}, false);
+        champ.value = '';
+        exp.textContent = '';
+        fetch(ROOT + '/reports/share', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({
+                shop_id: parseInt(bouton.getAttribute('data-shop'), 10),
+                ym:      bouton.getAttribute('data-ym')
+            })
+        })
+            .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (p) {
+                if (!p.ok || !p.j.success) { throw new Error(p.j.error || 'Erreur'); }
+                jeton = p.j.token;
+                champ.value = p.j.url;
+                exp.textContent = {{ (translations.share_valid_until ?? 'Valable jusqu’au')|json_encode|raw }}
+                    + ' ' + p.j.expires_at + ' · ' + p.j.days + ' '
+                    + {{ (translations.days ?? 'jours')|json_encode|raw }};
+                dire({{ (translations.share_ready ?? 'Lien prêt — il ouvre CE rapport seul, sans accès au reste du panel.')|json_encode|raw }}, false);
+            })
+            .catch(function (e) { dire(String(e.message || e), true); })
+            .then(function () { bouton.disabled = false; });
+    });
+
+    document.getElementById('rptShareCopy').addEventListener('click', function () {
+        if (!champ.value) { return; }
+        champ.select();
+        // `clipboard` n'existe pas hors HTTPS ni sur les vieux navigateurs :
+        // la sélection reste, on peut copier à la main.
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(champ.value).then(function () {
+                dire({{ (translations.share_copied ?? 'Lien copié.')|json_encode|raw }}, false);
+            }).catch(function () {});
+        }
+    });
+
+    document.getElementById('rptShareRevoke').addEventListener('click', function () {
+        if (!jeton) { return; }
+        fetch(ROOT + '/reports/share/revoke', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ token: jeton })
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (!j.success) { throw new Error(j.error || 'Erreur'); }
+                jeton = null;
+                champ.value = '';
+                exp.textContent = '';
+                dire({{ (translations.share_revoked ?? 'Lien révoqué : il ne s’ouvre plus.')|json_encode|raw }}, false);
+            })
+            .catch(function (e) { dire(String(e.message || e), true); });
+    });
+})();
+</script>
+{% endblock %}

@@ -47,12 +47,33 @@ class Controller
 
     public function view(string $name, array $data = []): void
     {
-        $baseViewPath = __DIR__ . '/../../../app/Views/';
+        echo $this->viewToString($name, $data);
+    }
 
+    /**
+     * Le même rendu que view(), rendu en CHAÎNE.
+     *
+     * Le partage d'un rapport a besoin du HTML pour le figer ; le faire par un
+     * second chemin de rendu garantirait qu'un jour les deux divergent.
+     */
+    public function viewToString(string $name, array $data = []): string
+    {
+        $baseViewPath = __DIR__ . '/../../../app/Views/';
+        $data = $this->viewData($name, $data);
+        $twigTemplate = $name . '.twig';
+
+        return file_exists($baseViewPath . $twigTemplate)
+            ? $this->twig($baseViewPath)->render($twigTemplate, $data)
+            : $this->twig($baseViewPath)->render('errors/404.twig', $data);
+    }
+
+    /** Les variables que TOUTE vue reçoit : traductions, messages, contexte. */
+    private function viewData(string $name, array $data): array
+    {
         $splittedPathElems = explode('/', $name);
         $moduleName = $splittedPathElems[0] ?? 'login';
 
-        $langCode = GlobalRegistry::get('lang_code');
+        $langCode = GlobalRegistry::get('lang_code') ?: resolveAppLanguage();
 
         $globalTranslations = loadTranslations('page', $langCode, 'components');
         $moduleTranslations  = loadTranslations('page', $langCode, $moduleName);
@@ -63,36 +84,92 @@ class Controller
         $data['warnings']           = $this->warnings;
         $data['successes']          = $this->successes;
         $data['ROOT']               = ROOT;
+        $data['dev_no_auth']        = defined('DEV_NO_AUTH') && DEV_NO_AUTH;
         $data['api_base_url']       = API_BASE_URL;
         $data['shared_files_url']   = SHARED_FILES_URL;
-        $data['currency_symbol']    = APP_CURRENCY_SYMBOL;
+        // CURRENCY_SYMBOL absent du .env → constante null → « 1140,90 null »
+        // dans les montants côté JS. Repli sur € (déploiement L'Atelier).
+        $data['currency_symbol']    = APP_CURRENCY_SYMBOL ?: '€';
         $data['lang_code']          = $langCode;
 
         $user = GlobalRegistry::get('user');
         $data['permissions'] = (array)($user['permissions'] ?? []);
         $data['current_user'] = $user;
 
-        $twigTemplate = $name . '.twig';
+        // Le jeton de mesure de la requête (PerfRecorder) : la page s'en sert
+        // pour renvoyer le temps réellement vécu. Absent = mesure coupée, et
+        // le gabarit n'écrit alors aucun script.
+        $data['perf_rid'] = GlobalRegistry::get('perf_rid') ?: null;
 
-        if (file_exists($baseViewPath . $twigTemplate)) {
-            $this->render($baseViewPath, $twigTemplate, $data);
-        } else {
-            $this->render($baseViewPath, 'errors/404.twig', $data);
-        }
+        return $data;
     }
 
-    private function render(string $baseViewPath, string $twigTemplate, array $data): void
+    /**
+     * Des BLOCS d'une vue, rendus séparément — `head`, `content`, `scripts`.
+     *
+     * Le partage d'un rapport a besoin du corps, pas de la page qui l'entoure.
+     * Twig sait isoler un bloc d'un gabarit qui hérite ; le faire autrement
+     * reviendrait à découper du HTML à l'expression régulière.
+     *
+     * @param string[] $blocks
+     * @return array<string, string> map nom de bloc => HTML ('' si absent)
+     */
+    public function viewBlocks(string $name, array $blocks, array $data = []): array
     {
+        $baseViewPath = __DIR__ . '/../../../app/Views/';
+        $data = $this->viewData($name, $data);
+        $tpl  = $this->twig($baseViewPath)->load($name . '.twig');
+        $out  = [];
+        foreach ($blocks as $b) {
+            $out[$b] = $tpl->hasBlock($b, $data) ? $tpl->renderBlock($b, $data) : '';
+        }
+        return $out;
+    }
+
+    /** Moteur Twig partagé pour toute la requête (évite de le reconstruire à chaque view()). */
+    private static ?Environment $twig = null;
+
+    /**
+     * Moteur Twig avec CACHE DES TEMPLATES COMPILÉS.
+     *
+     * Avant : un `new Environment(cache=false)` par page → Twig recompilait
+     * chaque .twig en PHP à CHAQUE requête. Ici le cache disque persiste entre
+     * les requêtes ; `auto_reload` re-stat le mtime et recompile seulement si le
+     * template a changé (déploiement) — coût négligeable vs recompilation.
+     *
+     * `debug` (dump(), DebugExtension) est aligné sur la constante DEBUG : off
+     * en production. Répertoire de cache hors dépôt et inscriptible (même
+     * stratégie que le cache API) ; s'il n'est pas inscriptible on retombe
+     * proprement sur `cache=false` sans casser le rendu.
+     */
+    private function twig(string $baseViewPath): Environment
+    {
+        if (self::$twig !== null) {
+            return self::$twig;
+        }
+
+        $debug = defined('DEBUG') && DEBUG;
+
+        $cacheDir = sys_get_temp_dir() . '/pwa_consultant_twig';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0700, true);
+        }
+        $cache = (is_dir($cacheDir) && is_writable($cacheDir)) ? $cacheDir : false;
+
         $loader = new FilesystemLoader($baseViewPath);
         $twig   = new Environment($loader, [
-            'cache'    => false,
-            'autoescape' => 'html',
-            'debug'    => true,
+            'cache'       => $cache,
+            'autoescape'  => 'html',
+            'debug'       => $debug,
+            'auto_reload' => true,
         ]);
 
-        $twig->addExtension(new DebugExtension());
+        if ($debug) {
+            $twig->addExtension(new DebugExtension());
+        }
         $twig->addExtension(new AppExtension($_POST));
-        echo $twig->render($twigTemplate, $data);
+
+        return self::$twig = $twig;
     }
 
     protected function getJson(Request $request): array

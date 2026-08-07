@@ -1,35 +1,1983 @@
 {% extends "layouts/mobile_base.twig" %}
 
-{% block title %}Sklepy — Consultant Panel{% endblock %}
-{% block page_title %}Sklepy{% endblock %}
-{% block page_subtitle %}Twoje sklepy{% endblock %}
+{% import "components/_icons.twig" as icons %}
+{% set active_nav = 'shops' %}
+{% block title %}{{ translations.title ?? 'Boutiques' }} — Panel consultant{% endblock %}
+
+{% block topbar %}
+<div class="app-topbar">
+    <div class="container">
+        <div class="scr-head">
+            <div>
+                <div class="scr-title">{{ translations.title ?? 'Boutiques' }}</div>
+                <div class="scr-sub">{{ translations.subtitle ?? "Aperçu financier · aujourd'hui" }}</div>
+            </div>
+            <button class="app-hamburger" id="appHamburger" aria-label="Menu" aria-expanded="false" aria-controls="appNavSheet">
+                {{ icons.svg('menu', 22) }}
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<style>
+    /* ── P&L BLOCK ─────────────────────────────────────────── */
+    .pnl-card {
+        border-top: 1px solid rgba(0,0,0,.06);
+        padding: 12px 16px 14px;
+        display: none;
+    }
+    .pnl-card.is-open { display: block; }
+
+    /* Period badges */
+    .pnl-period-bar {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 14px;
+    }
+    .pnl-badge {
+        flex: 1;
+        text-align: center;
+        padding: 5px 0;
+        border-radius: 20px;
+        font-size: .72rem;
+        font-weight: 700;
+        letter-spacing: .02em;
+        cursor: pointer;
+        border: 1.5px solid #dee2e6;
+        color: #6c757d;
+        background: transparent;
+        transition: all .15s;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .pnl-badge.active {
+        background: #8D1D2C;
+        border-color: #8D1D2C;
+        color: #fff;
+    }
+
+    /* P&L rows */
+    .pnl-rows { display: flex; flex-direction: column; gap: 2px; }
+    .pnl-row {
+        display: flex;
+        align-items: center;
+        padding: 7px 10px;
+        border-radius: 10px;
+        cursor: default;
+        transition: background .12s;
+    }
+    .pnl-row.is-expandable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .pnl-row.is-expandable:active { background: rgba(141,29,44,.06); }
+    .pnl-row-label {
+        flex: 1;
+        font-size: .8rem;
+        font-weight: 700;
+        color: #495057;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .pnl-row-label i { font-size: .75rem; color: #adb5bd; transition: transform .2s; }
+    .pnl-row.expanded .pnl-row-label i { transform: rotate(90deg); }
+
+    /* Levier de gestion — tags colorés (Masse salariale / Frais généraux) */
+    .pnl-lever {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: .74rem; font-weight: 700; letter-spacing: .01em;
+        padding: 3px 10px 3px 8px; border-radius: 999px; line-height: 1;
+    }
+    .pnl-lever::before {
+        content: ''; width: 7px; height: 7px; border-radius: 1.5px;
+        transform: rotate(45deg); background: currentColor;
+    }
+    .pnl-lever-food   { color: #10b981; background: rgba(16,185,129,.12); }
+    .pnl-lever-labour { color: #8b5cf6; background: rgba(139,92,246,.12); }
+    .pnl-lever-oc     { color: #06b6d4; background: rgba(6,182,212,.14); }
+
+    /* % par rapport au TurnOver */
+    .pnl-row-pct { font-size: .72rem; font-weight: 700; min-width: 48px; text-align: right; padding-left: 6px; color: #8a8079; }
+    /* Marge brute — ligne calculée mise en avant */
+    .pnl-row-sub { background: rgba(36,26,22,.035); border-radius: 10px; }
+    .pnl-row-sub .pnl-row-label { font-weight: 800; color: #241f1c; }
+    .pnl-row-sub .pnl-row-value { color: #241f1c; }
+    .pnl-row-sub .pnl-row-pct   { color: #241f1c; }
+    .pnl-row-value {
+        font-size: .82rem;
+        font-weight: 700;
+        color: #212529;
+        min-width: 70px;
+        text-align: right;
+    }
+    .pnl-row-delta {
+        font-size: .7rem;
+        font-weight: 700;
+        min-width: 46px;
+        text-align: right;
+        padding-left: 6px;
+    }
+    .pnl-row-delta.pos { color: #28a745; }
+    .pnl-row-delta.neg { color: #dc3545; }
+    .pnl-row-delta.neu { color: #adb5bd; }
+
+    /* Result row highlight */
+    .pnl-row.result-row {
+        background: rgba(141,29,44,.06);
+        border-radius: 10px;
+    }
+    .pnl-row.result-row .pnl-row-label { color: #8D1D2C; }
+    .pnl-row.result-row .pnl-row-value { color: #8D1D2C; }
+
+    /* Category breakdown — treemap (surface ∝ poids CA) */
+    .pnl-categories {
+        display: none;
+        flex-direction: column;
+        padding: 6px 0 4px;
+    }
+    .pnl-categories.is-open { display: flex; }
+    .pnl-treemap { position: relative; width: 100%; border-radius: 12px; overflow: hidden; }
+    .tm-cell {
+        position: absolute; box-sizing: border-box; border-radius: 7px; overflow: hidden;
+        color: #fff; display: flex; flex-direction: column; justify-content: flex-start;
+    }
+    .tm-name {
+        font-size: .76rem; font-weight: 900; line-height: 1.2; letter-spacing: .01em;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        text-shadow: 0 1px 2px rgba(0,0,0,.25);
+    }
+    .tm-val  { font-size: .8rem; font-weight: 800; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.2); font-variant-numeric: tabular-nums; }
+    .tm-share { font-size: .64rem; font-weight: 700; opacity: .95; margin-top: 1px; letter-spacing: .03em; text-transform: uppercase; }
+    .tm-fc   { font-size: .62rem; font-weight: 700; opacity: .92; margin-top: 4px; }
+    .tm-chip {
+        display: inline-block; align-self: flex-start; margin-top: 5px;
+        background: rgba(255,255,255,.28); border-radius: 999px; padding: 1px 7px;
+        font-size: .6rem; font-weight: 800;
+    }
+    .tm-mini { font-size: .68rem; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,.3); margin: auto; }
+    .tm-legend { font-size: .62rem; color: #8a8079; font-weight: 700; margin-top: 4px; padding: 0 2px; }
+    .tm-scale { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 8px; padding: 0 2px; font-size: .6rem; font-weight: 800; color: #5f574f; }
+    .tm-scale i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 3px; vertical-align: -1px; }
+    .tm-detail {
+        display: none; margin-top: 8px; padding: 7px 10px;
+        background: rgba(36,26,22,.045); border-radius: 9px;
+        font-size: .72rem; font-weight: 700; color: #241f1c;
+    }
+    .tm-detail.show { display: block; }
+    .tm-cell.sel { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px rgba(36,26,22,.35); }
+    .pnl-cat-empty { font-size: .75rem; color: #adb5bd; font-style: italic; padding: 8px; }
+
+    /* Halo d'auto-focus : signale la carte du magasin ciblé depuis l'accueil */
+    .shop-focus-glow {
+        animation: shopFocusGlow 2.2s ease-out 1;
+        border-radius: 12px;
+    }
+    @keyframes shopFocusGlow {
+        0%   { box-shadow: 0 0 0 0 rgba(141, 29, 44, 0); }
+        25%  { box-shadow: 0 0 0 4px rgba(141, 29, 44, .45), 0 0 26px 6px rgba(141, 29, 44, .30); }
+        60%  { box-shadow: 0 0 0 4px rgba(141, 29, 44, .30), 0 0 18px 4px rgba(141, 29, 44, .18); }
+        100% { box-shadow: 0 0 0 0 rgba(141, 29, 44, 0); }
+    }
+
+    /* ── Comparaison structure (catégories × magasins) ── */
+    .cmp-struct-wrap { margin-top: 16px; }
+    .cmp-struct-btn {
+        width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+        background: #8D1D2C; color: #fff; border: 0; border-radius: 14px;
+        padding: 12px 16px; font-size: .85rem; font-weight: 700;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .cmp-struct-chev { display: inline-flex; transition: transform .2s; }
+    .cmp-struct-btn[aria-expanded="true"] .cmp-struct-chev { transform: rotate(180deg); }
+    .cmp-struct-panel {
+        background: #fff; border-radius: 14px; margin-top: 10px; padding: 12px;
+        box-shadow: 0 1px 5px rgba(0,0,0,.05);
+    }
+    .cmp-sub { font-size: .66rem; color: #7a7168; margin-bottom: 8px; }
+    .cmp-detail {
+        display: none; font-size: .72rem; color: #241f1c; background: #F4EFE8;
+        border-radius: 9px; padding: 7px 10px; margin-bottom: 8px; line-height: 1.35;
+    }
+    .cmp-detail.show { display: block; }
+    .cmp-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .cmp-table { border-collapse: collapse; width: 100%; }
+    .cmp-table th, .cmp-table td { font-size: .68rem; padding: 6px 5px; text-align: center; white-space: nowrap; }
+    .cmp-table th {
+        font-size: .58rem; text-transform: uppercase; letter-spacing: .05em;
+        color: #7a7168; font-weight: 700; border-bottom: 1px solid #e7ded2;
+    }
+    /* Deux premières colonnes FIGÉES (Catégorie + Réseau) : seuls les
+       magasins défilent horizontalement sur petit écran. La 1re colonne a
+       une largeur fixe pour que la 2e puisse se coller juste après. */
+    .cmp-table td.cmp-rowh, .cmp-table th.cmp-rowh {
+        text-align: left; font-weight: 700; color: #241f1c; position: sticky; left: 0;
+        background: #fff; width: 88px; min-width: 88px; max-width: 88px;
+        overflow: hidden; text-overflow: ellipsis; z-index: 2;
+    }
+    .cmp-table td.cmp-netcol, .cmp-table th.cmp-netcol {
+        position: sticky; left: 88px; background: #fff; z-index: 2;
+        box-shadow: 3px 0 4px -2px rgba(70,40,25,.18);
+    }
+    .cmp-table tr + tr td { border-top: 1px solid #f3ece2; }
+    .cmp-table td { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .cmp-table td.sel { box-shadow: inset 0 0 0 2px rgba(141,29,44,.45); border-radius: 6px; }
+    .cmp-pct { font-weight: 700; }
+    .cmp-dlt { display: block; font-size: .56rem; font-weight: 700; margin-top: 1px; }
+    .cmp-zero { background: #fdeaea; color: #8B0000; }
+    .cmp-low  { background: #fdf3e6; }
+    .cmp-nd   { color: #adb5bd; }
+    .cmp-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 9px; font-size: .58rem; color: #7a7168; }
+    .cmp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+    .cmp-empty { font-size: .75rem; color: #adb5bd; font-style: italic; padding: 8px; }
+
+    /* Légende des couleurs en tête de page */
+    .result-legend {
+        background: #fff; border-radius: 12px; padding: 9px 12px; margin-bottom: 12px;
+        box-shadow: 0 1px 5px rgba(0,0,0,.05);
+    }
+    .rl-title { display: block; font-size: .62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #7a7168; margin-bottom: 6px; }
+    .rl-row + .rl-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f4f0e9; }
+    .rl-items { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+    .rl-item { display: inline-flex; align-items: center; gap: 4px; font-size: .68rem; font-weight: 800; color: #241f1c; white-space: nowrap; }
+    .rl-item i { width: 11px; height: 11px; border-radius: 4px; flex-shrink: 0; }
+
+    .oc-breakdown {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 8px;
+        margin-bottom: 2px;
+    }
+    .oc-breakdown-item {
+        background: #f8f9ff;
+        border: 1px solid rgba(141,29,44,.12);
+        border-radius: 10px;
+        padding: 8px 10px;
+        text-align: center;
+    }
+    .oc-breakdown-label {
+        display: block;
+        font-size: .68rem;
+        font-weight: 700;
+        color: #6c757d;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: 3px;
+    }
+    .oc-breakdown-value {
+        display: block;
+        font-size: .78rem;
+        font-weight: 700;
+        color: #212529;
+    }
+
+    /* Comparatif N vs N-1 — panneau de l'onglet dédié (masqué par défaut) */
+    .pnl-compare { display: none; margin-bottom: 12px; }
+    .pnl-compare.is-open { display: block; }
+    .pnl-compare table { width: 100%; border-collapse: collapse; }
+    .pnl-compare th {
+        font-size: .62rem; font-weight: 800; text-transform: uppercase;
+        letter-spacing: .04em; color: #8a8079; padding: 2px 4px 6px;
+        text-align: left; border-bottom: 1px solid rgba(0,0,0,.07);
+    }
+    .pnl-compare td {
+        font-size: .74rem; font-weight: 600; color: #241f1c;
+        padding: 5px 4px; border-bottom: 1px solid rgba(0,0,0,.04);
+        white-space: nowrap;
+    }
+    .pnl-compare tr:last-child td { border-bottom: 0; }
+    .pnl-compare .num { text-align: right; }
+    .pnl-compare td:first-child { color: #6c757d; font-weight: 700; font-size: .7rem; }
+    .pnl-compare .dotcell { width: 16px; text-align: right; }
+    .cmp-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+    .cmp-dot-ok   { background: #2D7A3E; }
+    .cmp-dot-warn { background: #C17A2A; }
+    .cmp-dot-late { background: #8D1D2C; }
+    .cmp-dot-na   { background: #cfc9c2; }
+    .cmp-ok   { color: #2D7A3E; }
+    .cmp-warn { color: #C17A2A; }
+    .cmp-late { color: #8D1D2C; }
+    .cmp-na   { color: #adb5bd; }
+
+    /* Loading skeleton */
+    .pnl-skeleton { padding: 4px 0; }
+    .pnl-skel-line {
+        height: 14px; border-radius: 7px; margin-bottom: 8px;
+        background: linear-gradient(90deg,#f0f0f0 25%,#e4e4e4 50%,#f0f0f0 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.4s infinite;
+    }
+
+    /* Le rang et son dénominateur, juste avant le bouton de dépliage. */
+    .shop-pos {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-height: 24px; padding: 3px 9px; border-radius: 999px;
+        background: #f6e9d8; color: #8a6a35;
+        font-size: .7rem; font-weight: 800; font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    /* Shop header row toggle */
+    .shop-toggle-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        width: 100%;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .shop-toggle-chevron { transition: transform .2s; }
+    .shop-toggle-btn.open .shop-toggle-chevron { transform: rotate(90deg); }
+
+    /* Divider between shops */
+    .shop-pnl-divider {
+        height: 1px;
+        background: rgba(0,0,0,.06);
+        margin: 0 16px;
+    }
+
+    /* Nom du magasin : jusqu'à 2 lignes, puis ellipse */
+    .shop-name {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+
+    /* Synthèse magasin (CA / tickets / panier / produits) — grille 2×2 */
+    .shop-synthese {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+    }
+    .shop-kpi {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 8px 4px;
+        border-radius: 10px;
+        background: #F4EFE8;
+    }
+    .shop-kpi-val {
+        font-size: .9rem;
+        font-weight: 700;
+        color: #241f1c;
+        white-space: nowrap;
+    }
+    .shop-kpi-lbl {
+        font-size: .66rem;
+        color: #7a7168;
+        margin-top: 2px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="page-content-loaded px-3 pb-4">
+<div class="page-content-loaded">
+
+    {# ── Légende des couleurs du Result (la légende de marge des catégories
+         vit dans le treemap, affichée à son ouverture) ── #}
+    <div class="result-legend">
+        <span class="rl-title">{{ translations.legend_result ?? 'Couleur du Result (marge en % du CA)' }}</span>
+        <span class="rl-items">
+            {% for b in kpi_bands.net_margin ?? [] %}
+                <span class="rl-item"><i style="background:{{ b.color }};"></i>{{ b.label }}</span>
+            {% endfor %}
+        </span>
+    </div>
+
+    {# ══ Bouton Drop : Valeurs réseau (valorisation) ══ #}
+    <style>
+      /* Le nom de la boutique mène à ses notes : la zone cliquable couvre
+         nom ET ville, pas seulement la ligne de texte du nom (19 px). */
+      .shop-link { display:block; min-height:44px; display:flex; flex-direction:column;
+                   justify-content:center; }
+      .valo-drop { margin-bottom:14px; }
+      .valo-toggle { width:100%; display:flex; align-items:center; gap:10px; background:#fff; border:1px solid #ece4d8; border-radius:14px; padding:12px 14px; font-size:.86rem; font-weight:800; color:#8D1D2C; box-shadow:0 2px 8px rgba(0,0,0,.05); }
+      .valo-toggle .ic { width:30px; height:30px; border-radius:9px; background:rgba(141,29,44,.1); display:flex; align-items:center; justify-content:center; }
+      .valo-toggle .chev { margin-left:auto; color:#adb5bd; transition:transform .2s; }
+      .valo-toggle.open .chev { transform:rotate(180deg); }
+      .valo-panel { background:#fff; border:1px solid #ece4d8; border-top:0; border-radius:0 0 14px 14px; margin-top:-6px; padding:12px 14px 14px; }
+      .valo-loading, .valo-empty { font-size:.8rem; color:#adb5bd; font-style:italic; padding:8px 2px; }
+      .valo-net { display:flex; gap:10px; margin-bottom:10px; }
+      .valo-net-box { flex:1; background:#faf7f2; border:1px solid #ece4d8; border-radius:12px; padding:10px 12px; }
+      .valo-net-l { font-size:.64rem; font-weight:700; color:#7a7168; text-transform:uppercase; letter-spacing:.02em; }
+      .valo-net-v { font-size:1.05rem; font-weight:800; color:#241f1c; margin-top:3px; }
+      .valo-net-v.obj { color:#8D1D2C; }
+      .valo-form { font-size:.64rem; color:#9a9086; margin-top:9px; line-height:1.5; }
+      .valo-warn { margin-top:7px; background:#fdf6ec; border:1px solid #f3e2c7; border-radius:9px;
+                   padding:7px 9px; font-size:.66rem; color:#8a6212; line-height:1.5; }
+      .valo-warn ul { margin:5px 0; padding-left:16px; }
+      .valo-warn li { margin:2px 0; }
+      .valo-warn code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.94em; }
+      .valo-retry { margin-top:8px; border:1.5px solid #d9b878; background:#fff; color:#8a6212;
+                    font-size:.68rem; font-weight:800; border-radius:999px; padding:6px 14px; }
+      .valo-retry[disabled] { opacity:.6; }
+      .valo-raw { background:#fff; border:1px solid #f1e9dd; border-radius:8px; padding:8px 10px;
+                  margin:5px 0 0; font-size:.6rem; line-height:1.45; max-height:46vh; overflow:auto;
+                  white-space:pre; font-family:ui-monospace, SFMono-Regular, Menlo, monospace;
+                  color:#5f574f; -webkit-overflow-scrolling:touch; }
+      .valo-warn .mut { color:#a58a56; font-size:.92em; word-break:break-all; }
+
+      /* ── Modal de vérification mois par mois ── */
+      .valo-tbl tbody tr[data-shop] { cursor:pointer; }
+      .valo-tbl tbody tr[data-shop]:active td { background:#faf7f2; }
+      .valo-tbl td.name::after { content:' ›'; color:#c0b7ab; font-weight:800; }
+      .vm-back { position:fixed; inset:0; background:rgba(36,31,28,.55); z-index:1080;
+                 display:flex; align-items:flex-end; justify-content:center; }
+      .vm-back[hidden] { display:none; }
+      .vm { background:#fff; width:100%; max-width:640px; max-height:88vh; overflow:auto;
+            border-radius:18px 18px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+            -webkit-overflow-scrolling:touch; }
+      @media (min-width:700px) { .vm-back { align-items:center; } .vm { border-radius:18px; } }
+      .vm-h { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:2px; }
+      .vm-t { font-size:.95rem; font-weight:800; color:#241f1c; }
+      .vm-x { border:0; background:#f1ece4; color:#5f574f; width:30px; height:30px; border-radius:50%;
+              font-size:1rem; font-weight:800; line-height:1; flex-shrink:0; }
+      .vm-sub { font-size:.66rem; color:#9a9086; margin-bottom:9px; line-height:1.5; }
+      .vm-tbl { width:100%; border-collapse:collapse; font-size:.72rem; }
+      .vm-tbl th, .vm-tbl td { padding:5px 3px 5px 0; border-bottom:1px solid rgba(0,0,0,.06);
+                               text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+      .vm-tbl th { font-size:.58rem; text-transform:uppercase; color:#7a7168; font-weight:700; }
+      .vm-tbl th:first-child, .vm-tbl td:first-child { text-align:left; text-transform:capitalize; }
+      .vm-tbl td.pct { font-weight:800; }
+      .vm-tbl td.gap { color:#b3730f; font-weight:700; }
+      .vm-tbl tr.tot td { font-weight:800; color:#8D1D2C; background:rgba(141,29,44,.06);
+                          border-top:2px solid rgba(141,29,44,.35); border-bottom:none; }
+      .vm-tbl tr.ref td { background:rgba(193,122,42,.10); }
+      .vm-note { font-size:.63rem; color:#9a9086; margin-top:9px; line-height:1.5; }
+      .valo-tbl-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+      /* Six colonnes sur un écran de téléphone : resserré, et le tableau
+         défile dans son cadre (.valo-tbl-wrap) sans pousser la page. */
+      .valo-tbl { width:100%; border-collapse:collapse; font-size:.76rem; }
+      .valo-tbl th, .valo-tbl td { text-align:left; padding:6px 4px 6px 0; border-bottom:1px solid rgba(0,0,0,.06); }
+      .valo-tbl th:first-child, .valo-tbl td:first-child { padding-left:6px; }
+      .valo-tbl th:last-child, .valo-tbl td:last-child { padding-right:6px; }
+      /* Les intitulés se cassent sur deux lignes : « Valeur actuelle » en une
+         seule ligne imposait sa largeur à toute la colonne. */
+      .valo-tbl th { font-size:.6rem; text-transform:uppercase; color:#7a7168; font-weight:700;
+                     letter-spacing:.01em; line-height:1.25; vertical-align:bottom; }
+      .valo-tbl td:first-child, .valo-tbl th:first-child { word-break:break-word; }
+      .valo-tbl td.num, .valo-tbl th.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+      /* Ligne réseau : elle ferme le tableau, en rouge de la marque. */
+      .valo-tbl tr.valo-chain td { font-weight:800; color:#8D1D2C; background:rgba(141,29,44,.06);
+                                   border-top:2px solid rgba(141,29,44,.35); border-bottom:none; }
+      .valo-tbl tr.valo-chain td:first-child { border-radius:8px 0 0 8px; }
+      .valo-tbl tr.valo-chain td:last-child  { border-radius:0 8px 8px 0; }
+      .valo-tbl .mut { color:#9a9086; font-weight:600; font-size:.72em; }
+      /* Marge au-dessus de la borne plausible : un coût manque au P&L. */
+      .valo-tbl .pct.over { color:#b3730f; }
+      .valo-tbl .pct.over::after { content:' ⚠︎'; font-size:.8em; }
+    </style>
+    <div class="valo-drop">
+      <button type="button" class="valo-toggle" id="valoToggle" aria-expanded="false">
+        <span class="ic">{{ icons.svg('trending-up', 16) }}</span>
+        <span>{{ translations.network_values ?? 'Valeurs réseau — valorisation' }}</span>
+        <span class="chev">▾</span>
+      </button>
+      <div class="valo-panel" id="valoPanel" hidden>
+        <div class="valo-loading" id="valoLoading">{{ translations.loading ?? 'Chargement…' }}</div>
+        <div id="valoContent"></div>
+      </div>
+    </div>
+
+    {# Vérification mois par mois : CA − matière − main d'œuvre − frais généraux,
+       tels que le P&L mensuel les renvoie. #}
+    <div class="vm-back" id="vmBack" hidden>
+      <div class="vm" role="dialog" aria-modal="true" aria-labelledby="vmTitle">
+        <div class="vm-h">
+          <span class="vm-t" id="vmTitle"></span>
+          <button type="button" class="vm-x" id="vmClose" aria-label="{{ translations.close ?? 'Fermer' }}">✕</button>
+        </div>
+        <div id="vmBody"></div>
+      </div>
+    </div>
+    <script>
+    (function () {
+      var toggle = document.getElementById('valoToggle'), panel = document.getElementById('valoPanel');
+      var content = document.getElementById('valoContent'), loading = document.getElementById('valoLoading');
+      if (!toggle) return;
+      // ROOT vient du serveur : ce script vit dans le bloc `content`,
+      // rendu avant les scripts de pied de page.
+      var ROOT = {{ (ROOT ?? '')|json_encode|raw }};
+      var loaded = false, data = null;
+      var nf = new Intl.NumberFormat('fr-BE', { maximumFractionDigits: 0 });
+      var eur = function (v) { return (v == null) ? '—' : nf.format(Math.round(v)) + ' €'; };
+      // Compact (M€ / k€) pour les cellules du tableau — évite le débordement sur mobile.
+      var keur = function (v) {
+        if (v == null) { return '—'; }
+        if (Math.abs(v) >= 1e6) { return String((v / 1e6).toFixed(2)).replace('.', ',') + ' M€'; }
+        if (Math.abs(v) >= 1e3) { return nf.format(Math.round(v / 1e3)) + ' k€'; }
+        return nf.format(Math.round(v)) + ' €';
+      };
+      var dec = function (v) { return String(v).replace('.', ','); };
+      // Montant EXACT à l'euro : le modal sert à vérifier, pas à survoler.
+      var eur0 = function (v) { return v == null ? '—' : nf.format(Math.round(v)) + ' €'; };
+      // « 2026-06 » → « juin 26 », dans la langue de l'interface.
+      var moFmt = new Intl.DateTimeFormat(document.documentElement.lang || 'fr', { month: 'short' });
+      var moShort = function (ym) {
+        if (!ym) { return ''; }
+        var d = new Date(ym + '-01T00:00:00');
+        return moFmt.format(d).replace('.', '') + ' ' + ym.slice(2, 4);
+      };
+
+      toggle.addEventListener('click', function () {
+        var open = panel.hidden;
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggle.classList.toggle('open', open);
+        if (open && !loaded) { loaded = true; load(); }
+      });
+
+      function load() {
+        fetch(ROOT + '/shops/valuation', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { loading.style.display = 'none'; data = (j && j.data) || null; render(); })
+          .catch(function () { loading.textContent = 'Erreur de chargement.'; });
+      }
+
+      // Sous le tableau : d'où viennent les deux marges, et ce qui cloche.
+      function notesHtml(d) {
+        var n = d.network, mult = dec(d.multiple), tgt = dec(d.target_margin_pct);
+        var win = d.months_window || 18, ann = d.annual_months || 12;
+        var h = '<div class="valo-form">'
+          + 'Valeur = CA annuel × marge × multiple ' + mult + '. '
+          + 'CA annuel = les ' + win + ' derniers mois <b>clôturés</b>. '
+          + 'Marge nette = (CA − coût matière − main d’œuvre − frais généraux) ÷ CA du '
+          + '<b>mois précédent</b>' + (d.margin_month ? ' (' + esc(moShort(d.margin_month)) + ')' : '')
+          + ' — elle dit où en est la boutique aujourd’hui. Le mois en cours est exclu : '
+          + 'ses charges ne sont pas toutes passées. '
+          + 'La marge de ' + tgt + ' % n’est pas constatée : c’est la cible saisie dans les paramètres '
+          + '(valuation_target_net_margin_pct), tout comme le multiple (valuation_multiple).</div>';
+
+        var w = '';
+        if (n.avg_margin == null) {
+          // Aucune marge nulle part : le diagnostic vaut mieux qu'un constat.
+          w += '<div class="valo-warn">Aucune marge nette constatée : la valeur actuelle ne peut pas '
+             + 'être calculée.</div>'
+             + (d.pnl_shops_served === 0 ? pnlDiagHtml(d.shops[0] || {}) : '');
+        } else if (n.shops_real < n.shops_total) {
+          // La marge du réseau porte sur le CA des seules boutiques mesurées :
+          // sans le dire, on multiplie le CA total par ce taux et on ne
+          // retombe pas sur la valeur affichée.
+          w += '<div class="valo-warn">' + n.shops_real + ' boutique(s) sur ' + n.shops_total
+             + ' ont une marge constatée — les autres ne sont pas comptées dans la valeur actuelle du réseau. '
+             + 'La marge de ' + dec(Math.round(n.avg_margin * 10) / 10) + ' % porte donc sur '
+             + eur(n.ca12m_real) + ', pas sur les ' + eur(n.ca12m) + ' du réseau.</div>';
+        }
+        // Une marge au-dessus de la borne n'est pas une performance : c'est un
+        // poste de coût absent du P&L renvoyé par le back-office. On dit LEQUEL
+        // — sans quoi il ne reste qu'un chiffre dont on se méfie.
+        if (d.margin_over && d.margin_over.length) {
+          w += '<div class="valo-warn"><b>Marge nette au-dessus de ' + dec(d.max_margin_pct)
+             + ' %</b> — un point de vente ne dégage pas cela : un coût manque au P&amp;L, '
+             + 'ou y figure pour trop peu.<ul>';
+        var mixLabel = { material: 'matière', labour: 'main d’œuvre', overhead: 'frais généraux' };
+          d.margin_over.forEach(function (m) {
+            var why;
+            if (m.missing && m.missing.length) {
+              why = 'absent du P&amp;L : ' + m.missing.map(esc).join(', ');
+            } else if (m.from === 'result') {
+              why = 'marge lue dans le champ « result » du back-office, faute des postes de coût';
+            } else {
+              // Les trois postes sont là : ce n'est pas une ligne qui manque,
+              // c'est une ligne sous-évaluée. Les frais généraux couvrent le
+              // loyer, les redevances, l'énergie, les amortissements — leur
+              // part du CA dit tout de suite s'ils les couvrent vraiment.
+              why = 'les trois postes sont fournis : c’est l’un d’eux qui est sous-évalué';
+              if (m.cost_mix) {
+                var parts = [];
+                ['material', 'labour', 'overhead'].forEach(function (k) {
+                  if (m.cost_mix[k] != null) {
+                    parts.push(mixLabel[k] + ' ' + dec(m.cost_mix[k]) + ' %');
+                  }
+                });
+                if (parts.length) { why += ' — part du CA : ' + parts.join(' · '); }
+              }
+            }
+            w += '<li><b>' + esc(m.name) + '</b> ' + dec(m.pct) + ' % — ' + why + '</li>';
+          });
+          w += '</ul>Leur valorisation est affichée telle quelle, jamais corrigée en douce.</div>';
+        }
+        return h + w;
+      }
+
+      function render() {
+        if (!data || !data.shops) { content.innerHTML = '<div class="valo-empty">Données indisponibles.</div>'; return; }
+        var d = data, h = '';
+        h += '<div class="valo-net">'
+          + '<div class="valo-net-box"><div class="valo-net-l">Valorisation actuelle — chaîne</div><div class="valo-net-v">' + eur(d.network.valo_actuelle) + '</div></div>'
+          + '<div class="valo-net-box"><div class="valo-net-l">À l\'objectif — chaîne</div><div class="valo-net-v obj">' + eur(d.network.valo_objectif) + '</div></div>'
+          + '</div>';
+        // Tout le calcul dans UN tableau : le CA sur lequel il porte, la marge
+        // constatée, la valeur qui en découle, puis la marge cible et la valeur
+        // à l'objectif. La ligne réseau ferme le tableau, en rouge.
+        var tgt = dec(d.target_margin_pct) + ' %';
+        // Les intitulés sur deux lignes sont EXPLICITES : « max-width » sur une
+        // cellule de tableau n'impose pas la césure, et « Valeur actuelle » en
+        // une ligne débordait sur la colonne voisine.
+        h += '<div class="valo-tbl-wrap"><table class="valo-tbl"><thead><tr>'
+          + '<th>Boutique</th>'
+          + '<th class="num">CA<br>annuel</th>'
+          + '<th class="num">Marge</th>'
+          + '<th class="num">Valeur<br>actuelle</th>'
+          + '<th class="num">Marge<br>' + tgt + '</th>'
+          + '<th class="num">Valeur<br>objectif</th>'
+          + '</tr></thead><tbody>';
+        d.shops.forEach(function (s) {
+          // « Marge » dit d'où sort la valeur actuelle : le pourcentage
+          // réellement appliqué, et sur combien de mois il est mesuré.
+          var mg;
+          if (s.avg_margin == null) {
+            mg = '<span class="mut">—</span>';
+          } else {
+            var over = s.margin_over ? ' over' : '';
+            mg = '<span class="pct' + over + '">' + dec(Math.round(s.avg_margin * 10) / 10) + ' %</span>';
+            // Le mois n'apparaît que si ce n'est PAS le mois précédent : la
+            // règle est connue, seule l'exception mérite d'être signalée.
+            if (!s.margin_is_prev && s.margin_month) {
+              mg += '<span class="mut"> · ' + esc(moShort(s.margin_month)) + '</span>';
+            }
+          }
+          h += '<tr data-shop="' + s.id + '"><td class="name">' + esc(s.name) + '</td>'
+            + '<td class="num">' + keur(s.ca12m) + '</td>'
+            + '<td class="num">' + mg + '</td>'
+            + '<td class="num">' + keur(s.valo_actuelle) + '</td>'
+            + '<td class="num mut">' + tgt + '</td>'
+            + '<td class="num">' + keur(s.valo_objectif) + '</td></tr>';
+        });
+        // La marge de la chaîne porte sur le CA des seules boutiques ayant une
+        // marge constatée. Quand ce n'est pas tout le réseau, on le dit dans la
+        // cellule : sinon le lecteur multiplie le CA total par ce pourcentage
+        // et ne retombe pas sur la valeur affichée.
+        var netMg = (d.network.avg_margin == null)
+          ? '<span class="mut">—</span>'
+          : dec(Math.round(d.network.avg_margin * 10) / 10) + ' %';
+        h += '<tr class="valo-chain"><td>Réseau</td>'
+          + '<td class="num">' + keur(d.network.ca12m) + '</td>'
+          + '<td class="num">' + netMg + '</td>'
+          + '<td class="num">' + keur(d.network.valo_actuelle) + '</td>'
+          + '<td class="num">' + tgt + '</td>'
+          + '<td class="num">' + keur(d.network.valo_objectif) + '</td></tr>';
+        h += '</tbody></table></div>';
+        h += notesHtml(d);
+        content.innerHTML = h;
+        content.querySelectorAll('tr[data-shop]').forEach(function (tr) {
+          tr.addEventListener('click', function () { openMonths(+tr.getAttribute('data-shop')); });
+        });
+      }
+
+      // ── Modal de vérification : le P&L mensuel, mois par mois ──────────────
+      var back = document.getElementById('vmBack');
+      var vmTitle = document.getElementById('vmTitle'), vmBody = document.getElementById('vmBody');
+      document.getElementById('vmClose').addEventListener('click', closeMonths);
+      back.addEventListener('click', function (e) { if (e.target === back) { closeMonths(); } });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !back.hidden) { closeMonths(); }
+      });
+      var openShopId = null;
+      function closeMonths() { back.hidden = true; openShopId = null; document.body.style.overflow = ''; }
+
+      // « Aucun mois renvoyé » ne dit rien : l'endpoint est-il absent, coupé,
+      // ou simplement vide sur la période ? On publie ce que le serveur sait.
+      function pnlDiagHtml(s) {
+        var d = data, dbg = d.debug || {}, probes = dbg.probes || [], breaker = dbg.breaker || {};
+        var h = '<div class="valo-warn"><b>Aucun mois renvoyé par le P&amp;L mensuel</b>'
+          + ' pour cette boutique.';
+        if (d.pnl_range) {
+          h += '<br>Fenêtre demandée : <b>' + esc(d.pnl_range.from) + '</b> → <b>'
+             + esc(d.pnl_range.to) + '</b> sur <code>/consultant/shops/{id}/pnl/monthly</code>.';
+        }
+        if (d.pnl_shops_served != null) {
+          h += '<br>Boutiques servies par cet endpoint : <b>' + d.pnl_shops_served + '</b>'
+             + (d.network && d.network.shops_total ? ' sur ' + d.network.shops_total : '') + '.';
+        }
+        // Le disjoncteur est la cause la plus fréquente : un 404 antérieur
+        // coupe l'endpoint pour un temps, et plus rien n'est même tenté.
+        var bk = Object.keys(breaker);
+        if (bk.length) {
+          h += '<br><b>Endpoints coupés :</b><ul>';
+          bk.forEach(function (k) {
+            h += '<li><code>' + esc(k) + '</code> — ' + esc(breaker[k].why)
+               + ', nouvelle tentative dans ' + esc(breaker[k].retry_in_s) + ' s</li>';
+          });
+          h += '</ul>';
+        }
+        var pr = probes.filter(function (p) { return String(p.key).indexOf('pnl') === 0; });
+        if (pr.length) {
+          h += '<b>Appels effectués :</b><ul>';
+          pr.forEach(function (p) {
+            h += '<li><code>' + esc(p.key) + '</code> → <b>' + esc(p.status) + '</b> ('
+               + esc(p.ms) + ' ms)<br><span class="mut">' + esc(p.endpoint) + '</span></li>';
+          });
+          h += '</ul>';
+        }
+        if (!bk.length && !pr.length) {
+          h += '<br>Aucun appel au P&amp;L mensuel n’a été enregistré pour cette requête.';
+        }
+        // Réponse BRUTE de l'endpoint, quand elle a été capturée : c'est elle
+        // qui dit si l'endpoint existe, ce qu'il renvoie et sous quel format.
+        // Tout le reste n'est qu'interprétation.
+        var samples = dbg.samples || {};
+        Object.keys(samples).forEach(function (k) {
+          h += '<br><b>Réponse brute — <code>' + esc(k) + '</code></b>'
+             + '<br><span class="mut">' + esc(samples[k].endpoint) + '</span>'
+             + '<pre class="valo-raw">' + esc(JSON.stringify(samples[k].response, null, 2)) + '</pre>';
+        });
+        // Sans cela, il faudrait attendre l'expiration du disjoncteur pour
+        // simplement réessayer après un correctif côté back-office.
+        h += '<br><button type="button" class="valo-retry" id="vmRetry">'
+           + (Object.keys(samples).length ? 'Recharger' : 'Réessayer et montrer la réponse brute')
+           + '</button>';
+        return h + '</div>';
+      }
+
+      // Délégation : le bouton est réinjecté à chaque rendu.
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('#vmRetry');
+        if (!b) { return; }
+        b.disabled = true;
+        b.textContent = 'Rechargement…';
+        // debug=1 : réarme les disjoncteurs, ignore le cache ET rapporte la
+        // réponse brute de l'endpoint. Un seul clic, aucune configuration
+        // serveur à toucher.
+        fetch(ROOT + '/shops/valuation?fresh=1&debug=1', { credentials: 'same-origin',
+              headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) {
+            if (j && j.data) { data = j.data; }
+            if (j && j.debug) { data.debug = j.debug; }
+            var reopen = openShopId;
+            render();
+            if (reopen != null) { openMonths(reopen); }   // on revient là où on était
+          })
+          .catch(function () {
+            b.disabled = false;
+            b.textContent = 'Réessayer et montrer la réponse brute';
+          });
+      });
+
+      function openMonths(shopId) {
+        var s = null;
+        (data.shops || []).forEach(function (x) { if (x.id === shopId) { s = x; } });
+        if (!s) { return; }
+        vmTitle.textContent = s.name;
+
+        var months = s.months || [];
+        if (!months.length) {
+          vmBody.innerHTML = pnlDiagHtml(s);
+        } else {
+          var tCa = 0, tFc = 0, tLb = 0, tOv = 0, tNet = 0, complets = 0;
+          var rows = months.map(function (m) {
+            // Un mois dont un poste manque n'entre PAS dans le cumul : garder
+            // son CA au dénominateur pendant que ses coûts manquent au
+            // numérateur gonflerait la marge à proportion de ce qui manque.
+            var whole = m.material != null && m.labour != null && m.overhead != null;
+            if (whole) {
+              tCa += m.ca; tFc += m.material; tLb += m.labour; tOv += m.overhead;
+              tNet += m.ca - m.material - m.labour - m.overhead; complets++;
+            }
+            // Montants EXACTS, pas arrondis au millier : on ne vérifie pas un
+            // chiffre avec un arrondi.
+            var cell = function (v) {
+              return v == null ? '<td class="gap">—</td>' : '<td>' + eur0(v) + '</td>';
+            };
+            return '<tr' + (m.ym === s.margin_month ? ' class="ref"' : '') + '>'
+              + '<td>' + esc(moShort(m.ym)) + '</td>'
+              + '<td>' + eur0(m.ca) + '</td>' + cell(m.material) + cell(m.labour) + cell(m.overhead)
+              + '<td>' + eur0(m.net) + '</td>'
+              + '<td class="pct">' + (m.pct == null ? '—' : dec(m.pct) + ' %') + '</td></tr>';
+          }).join('');
+
+          vmBody.innerHTML = '<div class="vm-sub">CA − coût matière − main d’œuvre − frais généraux, '
+            + 'mois par mois, tels que le P&amp;L mensuel les renvoie. '
+            + 'La ligne surlignée est le mois qui sert de marge à la valorisation.</div>'
+            + '<div class="valo-tbl-wrap"><table class="vm-tbl"><thead><tr>'
+            + '<th>Mois</th><th>CA</th><th>FC</th><th>LB</th><th>OV</th><th>Net</th><th>%</th>'
+            + '</tr></thead><tbody>' + rows
+            + '<tr class="tot"><td>' + complets + ' mois</td><td>' + eur0(tCa) + '</td>'
+            + '<td>' + eur0(tFc) + '</td><td>' + eur0(tLb) + '</td><td>' + eur0(tOv) + '</td>'
+            + '<td>' + eur0(tNet) + '</td>'
+            + '<td>' + (tCa > 0 ? dec(Math.round(tNet / tCa * 1000) / 10) + ' %' : '—') + '</td>'
+            + '</tr></tbody></table></div>'
+            + '<div class="vm-note">FC = coût matière · LB = main d’œuvre · OV = frais généraux. '
+            + 'Le total ne retient que les mois dont les trois postes sont connus'
+            + (complets < months.length
+                ? ' — ' + (months.length - complets) + ' mois écarté(s), marqués « — »' : '')
+            + '. Marge nette annuelle : '
+            + (s.annual_margin ? dec(s.annual_margin.pct) + ' % sur ' + s.annual_margin.months + ' mois'
+                               : 'non calculable') + '.</div>';
+        }
+        openShopId = shopId;
+        back.hidden = false;
+        document.body.style.overflow = 'hidden';
+      }
+
+      function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    })();
+    </script>
+
     {% if shops is empty %}
         <div class="text-center text-muted py-5">
-            <i class="bi bi-shop" style="font-size:2.5rem;opacity:.3;"></i>
-            <p class="mt-3">Brak dostępnych sklepów.</p>
+            <span style="font-size:2.5rem;opacity:.3;">{{ icons.svg('store') }}</span>
+            <p class="mt-3">{{ translations.none ?? 'Aucune boutique disponible.' }}</p>
         </div>
     {% else %}
         <div class="d-flex flex-column gap-2">
             {% for shop in shops %}
-                <div class="card border-0 shadow-sm" style="border-radius:14px;">
-                    <div class="card-body py-3 d-flex align-items-center gap-3">
-                        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width:42px;height:42px;background:rgba(67,94,190,.12);">
-                            <i class="bi bi-shop" style="font-size:1.1rem;color:#435ebe;"></i>
+                <div class="card border-0 shadow-sm" style="border-radius:14px;overflow:hidden;">
+
+                    {# ── Shop header (tap to open notes / long-press / chevron to expand P&L) ── #}
+                    <div class="card-body py-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="flex-grow-1 min-w-0">
+                                {# Toute la zone nom + ville est cliquable : le
+                                   seul libellé ne faisait que 19 px de haut. #}
+                                <a href="{{ ROOT }}/shops/{{ shop.id }}/notes" class="text-decoration-none shop-link">
+                                    <div class="fw-700 shop-name" style="font-size:.95rem;color:#212529;">{{ shop.representative_name ?? shop.name }}</div>
+                                    <div class="text-muted text-truncate" style="font-size:.78rem;">{{ shop.city ?? '' }}</div>
+                                </a>
+                            </div>
+                            {# Le rang, avec son DÉNOMINATEUR. La pastille ronde de
+                               gauche donne « 1 » sans dire sur combien — et
+                               « 1er sur 4 » quand la liste en montre 5 apprend
+                               au passage qu'une boutique n'a pas de CA. #}
+                            {% set kpi_total = kpi_network.ca_month.count ?? (shops|length) %}
+                            {% if shop.rank is defined and kpi_total > 1 %}
+                            <span class="shop-pos flex-shrink-0"
+                                  title="{{ translations.rank ?? 'Rang' }} {{ shop.rank }} / {{ kpi_total }}">{{ shop.rank }}/{{ kpi_total }}</span>
+                            {% endif %}
+                            {# P&L toggle button #}
+                            <button class="btn btn-sm border-0 pnl-toggle-btn flex-shrink-0"
+                                    data-shop-id="{{ shop.id }}"
+                                    style="background:rgba(141,29,44,.08);color:#8D1D2C;border-radius:10px;padding:5px 9px;min-width:44px;min-height:44px;"
+                                    aria-label="P&L"
+                                    aria-expanded="false">
+                                <span style="font-size:.9rem;">{{ icons.svg('bar-chart') }}</span>
+                                <span class="ms-1 shop-toggle-chevron" style="font-size:.7rem;">{{ icons.svg('chevron-down') }}</span>
+                            </button>
                         </div>
-                        <a href="{{ ROOT }}/shops/{{ shop.id }}/notes" class="flex-grow-1 text-decoration-none min-w-0">
-                            <div class="fw-700 text-truncate text-dark">{{ shop.representative_name ?? shop.name }}</div>
-                            <div class="text-muted text-truncate small">{{ shop.city ?? '' }}</div>
-                        </a>
-                        <a class="btn btn-sm border-0 flex-shrink-0" href="{{ ROOT }}/dashboard/pnl?shop_id={{ shop.id }}" style="background:rgba(67,94,190,.08);color:#435ebe;border-radius:10px;" aria-label="Miesięczne P&L">
-                            <i class="bi bi-bar-chart-line-fill"></i>
-                        </a>
+
+                        {# ── Synthèse magasin : CA du mois, tickets/jour, panier moyen ──
+                             Chaque tuile s'ouvre : le chiffre nu ne dit pas s'il
+                             est bon. La modale ajoute l'an dernier et la position
+                             dans le réseau — voir _kpi_modal.twig. #}
+                        {% if shop.ca_month is defined %}
+                        {% set kpi_ouvrable = kpi_insight[shop.id] is defined %}
+                        {% set kpi_nom = shop.representative_name ?? shop.name ?? ('#' ~ shop.id) %}
+                        <div class="shop-synthese">
+                            {% for m in [
+                                { k: 'ca_month',
+                                  v: (shop.ca_month|number_format(0, ',', ' ')) ~ ' €',
+                                  l: translations.ca_month ?? 'CA du mois' },
+                                { k: 'tickets_per_day',
+                                  v: shop.tickets_per_day|round,
+                                  l: translations.tickets_per_day ?? 'tickets / jour' },
+                                { k: 'avg_basket',
+                                  v: (shop.avg_basket|number_format(2, ',', ' ')) ~ ' €',
+                                  l: translations.avg_basket ?? 'panier moyen' },
+                                { k: 'products_per_client',
+                                  v: shop.products_per_client is not null
+                                     ? shop.products_per_client|number_format(1, ',', ' ') : '—',
+                                  l: translations.products_per_client ?? 'produits / client' }
+                            ] %}
+                                {% if kpi_ouvrable %}
+                                <button type="button" class="shop-kpi km-open" data-kpi="{{ m.k }}"
+                                        data-shop="{{ shop.id }}" data-shop-name="{{ kpi_nom }}"
+                                        data-period="{{ kpi_period ?? '' }}">
+                                    <span class="shop-kpi-val">{{ m.v }}</span>
+                                    <span class="shop-kpi-lbl">{{ m.l }}</span>
+                                </button>
+                                {% else %}
+                                <div class="shop-kpi">
+                                    <span class="shop-kpi-val">{{ m.v }}</span>
+                                    <span class="shop-kpi-lbl">{{ m.l }}</span>
+                                </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    {# ── P&L Block (hidden by default) ── #}
+                    <div class="pnl-card" id="pnl-{{ shop.id }}" data-shop-id="{{ shop.id }}" data-loaded="">
+
+                        {# Period selector #}
+                        <div class="pnl-period-bar">
+                            <button class="pnl-badge active" data-period="day">{{ translations.period_today ?? "Aujourd'hui" }}</button>
+                            <button class="pnl-badge" data-period="week">{{ translations.period_week ?? 'Semaine' }}</button>
+                            <button class="pnl-badge" data-period="month">{{ translations.period_month ?? 'Mois' }}</button>
+                            <button class="pnl-badge" data-period="compare">{{ translations.compare_tab ?? 'N vs N-1' }}</button>
+                        </div>
+
+                        {# ── Comparatif N vs N-1 (affiché par l'onglet dédié) ── #}
+                        {% if shop.compare is defined and shop.compare %}
+                        {% set cmp_labels = {
+                            'ytd':  translations.compare_ytd ?? 'Année à date',
+                            'mtd':  translations.compare_mtd ?? 'Mois à date',
+                            'week': translations.period_week ?? 'Semaine',
+                        } %}
+                        <div class="pnl-compare" id="pnl-compare-{{ shop.id }}">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>{{ translations.compare_period ?? 'Période' }}</th>
+                                        <th class="num">N-1</th>
+                                        <th class="num">N</th>
+                                        <th class="num">{{ translations.compare_gap ?? 'Écart' }}</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in shop.compare %}
+                                    <tr>
+                                        <td>{{ cmp_labels[row.key] ?? row.key }}</td>
+                                        <td class="num">{{ row.n1 >= 100000 ? ((row.n1 / 1000)|number_format(0, ',', ' ') ~ ' k€') : (row.n1|number_format(0, ',', ' ') ~ ' €') }}</td>
+                                        <td class="num">{{ row.n >= 100000 ? ((row.n / 1000)|number_format(0, ',', ' ') ~ ' k€') : (row.n|number_format(0, ',', ' ') ~ ' €') }}</td>
+                                        <td class="num cmp-{{ row.status }}">{{ row.pct is not null ? ((row.pct >= 0 ? '+' : '') ~ row.pct|number_format(0, ',', ' ') ~ '%') : '—' }}</td>
+                                        <td class="dotcell"><span class="cmp-dot cmp-dot-{{ row.status }}" aria-label="{{ row.status }}"></span></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endif %}
+
+                        {# Skeleton (shown while loading) #}
+                        <div class="pnl-skeleton" id="pnl-skel-{{ shop.id }}">
+                            <div class="pnl-skel-line" style="width:80%;"></div>
+                            <div class="pnl-skel-line" style="width:65%;"></div>
+                            <div class="pnl-skel-line" style="width:72%;"></div>
+                            <div class="pnl-skel-line" style="width:60%;"></div>
+                        </div>
+
+                        {# Data area (filled by JS) #}
+                        <div class="pnl-rows" id="pnl-data-{{ shop.id }}" style="display:none;"></div>
+
                     </div>
                 </div>
             {% endfor %}
         </div>
+
+        {# ── Comparaison structure : tableau croisé catégories × magasins ──
+             Vue « écart vs moyenne réseau » (± points) ; montant € au tap
+             sur une cellule. Données : mêmes P&L que les cartes ci-dessus. #}
+        <div class="cmp-struct-wrap">
+            <button class="cmp-struct-btn" id="cmpStructBtn" aria-expanded="false">
+                <span style="font-size:1rem;">⇄</span>
+                <span>{{ translations.cmp_structure ?? 'Comparaison structure' }}</span>
+                <span class="cmp-struct-chev">{{ icons.svg('chevron-down') }}</span>
+            </button>
+            <div class="cmp-struct-panel" id="cmpStructPanel" style="display:none;">
+                <div class="pnl-period-bar" id="cmpPeriodBar">
+                    <button class="pnl-badge active" data-period="day">{{ translations.period_today ?? "Aujourd'hui" }}</button>
+                    <button class="pnl-badge" data-period="week">{{ translations.period_week ?? 'Semaine' }}</button>
+                    <button class="pnl-badge" data-period="month">{{ translations.period_month ?? 'Mois' }}</button>
+                </div>
+                <div class="cmp-sub">{{ translations.cmp_structure_sub ?? 'Poids de chaque catégorie dans le CA (%) · écart vs la moyenne réseau en points' }}</div>
+                <div class="cmp-detail" id="cmpDetail"></div>
+                <div class="pnl-skeleton" id="cmpSkel" style="display:none;">
+                    <div class="pnl-skel-line" style="width:80%;"></div>
+                    <div class="pnl-skel-line" style="width:65%;"></div>
+                    <div class="pnl-skel-line" style="width:72%;"></div>
+                </div>
+                <div class="cmp-scroll"><table class="cmp-table" id="cmpTable"></table></div>
+                <div class="cmp-legend">
+                    <span><i style="background:#fdeaea;border:1px solid #f5c6cb;"></i>{{ translations.cmp_zero ?? '0 % — ne se vend pas' }}</span>
+                    <span><i style="background:#fdf3e6;border:1px solid #f0ddc0;"></i>{{ translations.cmp_low ?? 'nettement sous la moyenne réseau' }}</span>
+                </div>
+            </div>
+        </div>
     {% endif %}
+
 </div>
+
+{% include "shop/_kpi_modal.twig" %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const I18N = {
+    turnover:  {{ (translations.turnover ?? 'TurnOver')|json_encode|raw }},
+    food:      {{ (translations.food_cost ?? 'Food Cost')|json_encode|raw }},
+    gross:     {{ (translations.gross_margin ?? 'Marge brute')|json_encode|raw }},
+    labour:    {{ (translations.labour_cost ?? 'Labour Cost')|json_encode|raw }},
+    overhead:  {{ (translations.overhead ?? 'Overhead Cost (OC)')|json_encode|raw }},
+    result:    {{ (translations.result ?? 'Result')|json_encode|raw }},
+    noData:    {{ (translations.no_data ?? 'Aucune donnée')|json_encode|raw }},
+    loadError: {{ (translations.load_error ?? 'Erreur de chargement')|json_encode|raw }},
+    caShare:   {{ (translations.ca_share ?? 'du CA')|json_encode|raw }},
+    marginLabel: {{ (translations.margin_label ?? 'marge')|json_encode|raw }},
+    loss:      {{ (translations.loss ?? 'Perte')|json_encode|raw }},
+    tmLegendDelta:  {{ (translations.tm_legend_delta ?? 'Surface : poids dans le CA · Couleur : évolution vs N-1')|json_encode|raw }},
+    tmLegendMargin: {{ (translations.tm_legend_margin ?? 'Surface : poids dans le CA · Couleur : niveau de marge')|json_encode|raw }},
+    cmpCategory:  {{ (translations.cmp_category ?? 'Catégorie')|json_encode|raw }},
+    cmpNetwork:   {{ (translations.cmp_network ?? 'Réseau')|json_encode|raw }},
+    cmpVsNetwork: {{ (translations.cmp_vs_network ?? 'vs réseau')|json_encode|raw }}
+};
+// Magasins de la page (pour la comparaison de structure).
+const CMP_SHOPS = [{% for s in shops %}{ id: {{ s.id }}, name: {{ (s.representative_name ?? s.name)|json_encode|raw }} }{{ loop.last ? '' : ',' }}{% endfor %}];
+(function () {
+    'use strict';
+
+    const ROOT = window.__consultantRoot || '';
+
+    // ── FORMAT HELPERS ──────────────────────────────────────────────────────
+
+    function fmt(val) {
+        if (val == null) return '—';
+        return new Intl.NumberFormat('fr-BE', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val) + ' €';
+    }
+
+    function fmtDelta(delta) {
+        if (delta == null) return { text: '—', cls: 'neu' };
+        const sign = delta > 0 ? '+' : '';
+        const cls  = delta > 0 ? 'pos' : (delta < 0 ? 'neg' : 'neu');
+        return { text: sign + delta.toFixed(1).replace('.', ',') + '%', cls };
+    }
+
+    // Couleur de la ligne Result selon la marge (Result en % du TurnOver) :
+    // perte → rouge sang · 0–5 % → rouge · 5–10 % → orange ·
+    // 10–15 % → vert orangé · 15–25 % → vert · > 25 % → gold.
+    // ── Bandes de couleur des marges : table kpi_threshold (rien en dur).
+    //    La bande retenue = plus grande borne basse ≤ valeur (null = -infini).
+    const KPI_BANDS = {{ (kpi_bands ?? {})|json_encode|raw }};
+    function kpiColor(metric, pct) {
+        const bands = KPI_BANDS[metric] || [];
+        let c = '#9BA1A6';
+        for (let i = 0; i < bands.length; i++) {
+            if (bands[i].min === null || pct >= bands[i].min) c = bands[i].color;
+        }
+        return c;
+    }
+
+    function resultColor(r, t) {
+        // Perte (résultat < 0) → 1re bande, même si le CA est nul.
+        const p = r < 0 ? -1 : (t > 0 ? (r / t) * 100 : 0);
+        return kpiColor('net_margin', p);
+    }
+
+    // ── RENDER ──────────────────────────────────────────────────────────────
+
+    function renderPnl(shopId, data) {
+        const container = document.getElementById('pnl-data-' + shopId);
+        if (!container) return;
+
+        const rows = [];
+
+        // Compte de résultat simplifié — tous les postes dérivés des 4 champs API
+        // (turnover, labour, overhead [proratisé], result). Identité validée :
+        //   Result = TurnOver − Food − Labour − Overhead
+        //   ⇒ Food = TurnOver − Labour − Overhead − Result
+        //   ⇒ Marge brute = TurnOver − Food
+        const T    = Number(data.turnover && data.turnover.value) || 0;
+        const L    = Number(data.labour   && data.labour.value)   || 0;
+        const OC   = Number(data.overhead && data.overhead.value) || 0; // déjà proratisé (semaine/jour)
+        const Rapi = Number(data.result   && data.result.value)   || 0;
+        // Food Cost RÉEL : coût matière (tables recipe_cost) lu sur
+        // /shops/{id}/statistics/daily-summary pour la même fenêtre que le P&L
+        // (injecté dans data.food_cost par loadFoodCost). Le result de l'API
+        // vaut T − labour − overhead (sans matière) → on le recalcule avec le
+        // food réel. Repli : food dérivé de l'identité (≈ 0 tant que l'API ne
+        // renvoie rien).
+        const FC   = (data.food_cost != null && isFinite(data.food_cost) && Number(data.food_cost) > 0)
+            ? Number(data.food_cost) : null;
+        const food  = FC != null ? FC : (T - L - OC - Rapi);
+        const gross = T - food;        // Marge brute
+        const R     = FC != null ? (T - FC - L - OC) : Rapi;
+
+        // % par rapport au TurnOver de la même période/magasin, arrondi à l'entier.
+        const pct = (x) => (T > 0 ? Math.round((x / T) * 100) + '%' : '—');
+
+        // 1. TurnOver — sans % (toujours 100%). Reste dépliable (catégories).
+        rows.push(`
+            <div class="pnl-row is-expandable" id="pnl-to-row-${shopId}">
+                <span class="pnl-row-label"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.125em"><path d="m9 6 6 6-6 6"/></svg>${I18N.turnover}</span>
+                <span class="pnl-row-value">${fmt(T)}</span>
+                <span class="pnl-row-pct"></span>
+            </div>
+            <div class="pnl-categories" id="pnl-cats-${shopId}">
+                <div class="pnl-treemap" id="pnl-tm-${shopId}"></div>
+                <div class="tm-detail" id="pnl-tmd-${shopId}"></div>
+                <div class="tm-scale" id="pnl-tms-${shopId}"></div>
+                <div class="tm-legend" id="pnl-tml-${shopId}"></div>
+            </div>
+        `);
+        // Données du treemap, construit au premier dépliage (le conteneur doit
+        // être visible pour connaître sa largeur). from/to = fenêtre du P&L,
+        // utilisée pour charger les coûts matière par catégorie.
+        _tmData[shopId] = {
+            cats: (data.turnover && data.turnover.categories) || [],
+            total: T,
+            from: data.date_from ? String(data.date_from).slice(0, 10) : null,
+            to:   data.date_to   ? String(data.date_to).slice(0, 10)   : null,
+            costs: null,
+        };
+
+        // 2. Food Cost + 3. Marge brute
+        {
+            rows.push(`
+                <div class="pnl-row">
+                    <span class="pnl-row-label"><span class="pnl-lever pnl-lever-food">${I18N.food}</span></span>
+                    <span class="pnl-row-value">${fmt(food)}</span>
+                    <span class="pnl-row-pct">${pct(food)}</span>
+                </div>
+                <div class="pnl-row pnl-row-sub">
+                    <span class="pnl-row-label">${I18N.gross}</span>
+                    <span class="pnl-row-value">${fmt(gross)}</span>
+                    <span class="pnl-row-pct">${pct(gross)}</span>
+                </div>
+            `);
+        }
+
+        // 4. Labour Cost
+        rows.push(`
+            <div class="pnl-row">
+                <span class="pnl-row-label"><span class="pnl-lever pnl-lever-labour">${I18N.labour}</span></span>
+                <span class="pnl-row-value">${fmt(L)}</span>
+                <span class="pnl-row-pct">${pct(L)}</span>
+            </div>
+        `);
+
+        // 5. Overhead Cost (OC)
+        rows.push(`
+            <div class="pnl-row">
+                <span class="pnl-row-label"><span class="pnl-lever pnl-lever-oc">${I18N.overhead}</span></span>
+                <span class="pnl-row-value">${fmt(OC)}</span>
+                <span class="pnl-row-pct">${pct(OC)}</span>
+            </div>
+        `);
+
+        // 6. Result (= Marge brute − Labour − Overhead) — couleur selon la
+        // marge en % du TurnOver (voir resultColor).
+        const resultStyle = `style="color:${resultColor(R, T)};"`;
+        rows.push(`
+            <div class="pnl-row result-row" ${resultStyle}>
+                <span class="pnl-row-label" ${resultStyle}>${I18N.result}</span>
+                <span class="pnl-row-value" ${resultStyle}>${fmt(R)}</span>
+                <span class="pnl-row-pct" ${resultStyle}>${pct(R)}</span>
+            </div>
+        `);
+
+        container.innerHTML = rows.join('');
+
+        // Bind TurnOver expand
+        const toRow = document.getElementById('pnl-to-row-' + shopId);
+        const cats  = document.getElementById('pnl-cats-' + shopId);
+        if (toRow && cats) {
+            toRow.addEventListener('click', () => {
+                const open = cats.classList.toggle('is-open');
+                toRow.classList.toggle('expanded', open);
+                if (open && !cats.dataset.built) {
+                    cats.dataset.built = '1';
+                    buildTreemap(shopId);
+                }
+            });
+        }
+    }
+
+    // ── TREEMAP CATÉGORIES ─────────────────────────────────────────────────
+    // Surface ∝ poids de la catégorie dans le CA. Couleur : niveau de marge
+    // quand le coefficient food cost de la catégorie est connu (FOOD_COEF),
+    // sinon évolution vs N-1 (delta API). Textes progressifs selon la taille
+    // de la tuile : nom + CA + part + delta → nom + part → part seule
+    // (info complète dans le title / appui long).
+    const _tmData = {};
+
+    // Coefficients food cost par catégorie (part matière du CA, ex. 0.24).
+    // Clé = fragment de nom en minuscules. À remplir dès réception des
+    // coefficients ; le treemap bascule alors en couleurs « marge ».
+    const FOOD_COEF = {};
+
+    function foodCoefOf(name) {
+        const n = String(name || '').toLowerCase();
+        for (const k in FOOD_COEF) {
+            if (Object.prototype.hasOwnProperty.call(FOOD_COEF, k) && n.indexOf(k) !== -1) return FOOD_COEF[k];
+        }
+        return null;
+    }
+
+    // Marge réelle de la catégorie (% du CA) : d'abord les coûts matière par
+    // catégorie chargés depuis l'API (costs = {nom → {sales, cost}}), sinon
+    // le coefficient FOOD_COEF, sinon null (→ couleur par delta N-1).
+    function marginPctFor(name, costs) {
+        const n = String(name || '').toLowerCase().trim();
+        if (costs && n !== '') {
+            let e = costs[n];
+            if (!e) {
+                for (const k in costs) {
+                    if (k !== '' && (k.indexOf(n) !== -1 || n.indexOf(k) !== -1)) { e = costs[k]; break; }
+                }
+            }
+            if (e && e.sales > 0 && e.cost >= 0) return (1 - e.cost / e.sales) * 100;
+        }
+        const coef = foodCoefOf(name);
+        return coef != null ? (1 - coef) * 100 : null;
+    }
+
+    // Marge de la catégorie (CA − food cost, en % du CA) → couleur.
+    // Barème validé : perte → rouge sang · 0–40 % → rouge · 40–50 % → orange ·
+    // 50–60 % → vert orangé · 60–70 % → vert · > 70 % → gold.
+    function marginColor(mPct) {
+        return kpiColor('gross_margin', mPct);
+    }
+
+    // Évolution vs N-1 → couleur (repli tant que la marge/catégorie manque).
+    function deltaColor(delta) {
+        if (delta == null || !isFinite(delta)) return '#9BA1A6';
+        if (delta >= 5)  return '#27ae60';
+        if (delta >= 0)  return '#8FA31E';
+        if (delta >= -5) return '#e67e22';
+        return '#C96A6A';
+    }
+
+    // Treemap « squarified » (Bruls et al.) : découpe W×H en rectangles
+    // d'aires ∝ values, au ratio le plus proche du carré possible.
+    // Retourne [{x,y,w,h}] dans l'ordre des values (triées au préalable).
+    function squarify(values, W, H) {
+        const total = values.reduce((a, b) => a + b, 0);
+        if (total <= 0 || W <= 0 || H <= 0) return [];
+        const areas = values.map(v => (v / total) * W * H);
+        const rects = [];
+        let x = 0, y = 0, w = W, h = H, row = [];
+
+        const sum = r => r.reduce((a, b) => a + b, 0);
+        function worst(r, side) {
+            const s = sum(r), mx = Math.max.apply(null, r), mn = Math.min.apply(null, r);
+            return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+        }
+        function layoutRow(r) {
+            const s = sum(r);
+            if (w >= h) {          // colonne posée sur le bord gauche
+                const cw = s / h; let cy = y;
+                r.forEach(a => { rects.push({ x: x, y: cy, w: cw, h: a / cw }); cy += a / cw; });
+                x += cw; w -= cw;
+            } else {               // rangée posée sur le bord haut
+                const ch = s / w; let cx = x;
+                r.forEach(a => { rects.push({ x: cx, y: y, w: a / ch, h: ch }); cx += a / ch; });
+                y += ch; h -= ch;
+            }
+        }
+        areas.forEach(a => {
+            const side = Math.min(w, h);
+            if (!row.length || worst(row.concat([a]), side) <= worst(row, side)) row.push(a);
+            else { layoutRow(row); row = [a]; }
+        });
+        if (row.length) layoutRow(row);
+        return rects;
+    }
+
+    function categoryCell(cat, r, total, costs) {
+        const v = Number(cat.value) || 0;
+        const sharePct = total > 0 ? Math.round((v / total) * 100) : 0;
+        const delta = (cat.delta != null && isFinite(cat.delta)) ? Number(cat.delta) : null;
+        const m = marginPctFor(cat.name, costs);   // marge % réelle ou coefficient, sinon null
+        const color = m != null ? marginColor(m) : deltaColor(delta);
+        const dTxt = fmtDelta(delta).text;
+        const area = r.w * r.h;
+
+        let inner;
+        if (area >= 11000 && r.w >= 96) {
+            // Grande tuile : hiérarchie complète.
+            inner = `
+                <div class="tm-name">${escHtml(cat.name)}</div>
+                <div class="tm-val">${fmt(v)}</div>
+                <div class="tm-share">${sharePct} % ${escHtml(I18N.caShare)}</div>
+                ${m != null
+                    ? `<div class="tm-fc">FC ${Math.round(100 - m)} %</div>`
+                    : (delta != null ? `<span class="tm-chip">${dTxt} vs N-1</span>` : '')}`;
+        } else if (area >= 4200 && r.w >= 64) {
+            inner = `<div class="tm-name">${escHtml(cat.name)}</div><div class="tm-share">${sharePct} %</div>`;
+        } else {
+            inner = `<div class="tm-mini">${sharePct} %</div>`;
+        }
+
+        const pad = area >= 4200 ? 8 : 3;
+        const title = `${cat.name} — ${fmt(v)} (${sharePct} %)` + (delta != null ? ` · ${dTxt} vs N-1` : '');
+        return `<div class="tm-cell" title="${escHtml(title)}" style="left:${(r.x + 1).toFixed(1)}px;top:${(r.y + 1).toFixed(1)}px;width:${Math.max(0, r.w - 2).toFixed(1)}px;height:${Math.max(0, r.h - 2).toFixed(1)}px;background:${color};padding:${pad}px;">${inner}</div>`;
+    }
+
+    function renderTreemapInto(host, legendEl, cats, total, detailEl, scaleEl, costs) {
+        const items = (cats || [])
+            .map(c => Object.assign({}, c, { value: Number(c.value) || 0 }))
+            .filter(c => c.value > 0)
+            .sort((a, b) => b.value - a.value);
+        if (detailEl) { detailEl.classList.remove('show'); detailEl.textContent = ''; }
+        if (!items.length) {
+            host.innerHTML = `<div class="pnl-cat-empty">${I18N.noData}</div>`;
+            if (legendEl) legendEl.textContent = '';
+            if (scaleEl) scaleEl.innerHTML = '';
+            return;
+        }
+        const W = host.clientWidth || 300;
+        const H = Math.min(300, Math.max(190, Math.round(W * 0.72)));
+        host.style.height = H + 'px';
+        const rects = squarify(items.map(c => c.value), W, H);
+        host.innerHTML = items.map((c, i) => categoryCell(c, rects[i], total, costs)).join('');
+
+        const marginMode = items.some(c => marginPctFor(c.name, costs) != null);
+        if (legendEl) legendEl.textContent = marginMode ? I18N.tmLegendMargin : I18N.tmLegendDelta;
+        // Mini-légende des couleurs, visible seulement treemap ouvert, au-dessus
+        // de la ligne « Surface … » — barème du mode actif (marge ou delta N-1).
+        if (scaleEl) {
+            const sw = (color, label) => `<span><i style="background:${color};"></i>${label}</span>`;
+            scaleEl.innerHTML = marginMode
+                ? sw('#8B0000', I18N.loss) + sw('#dc3545', '0–40') + sw('#e67e22', '40–50')
+                    + sw('#8FA31E', '50–60') + sw('#27ae60', '60–70') + sw('#C9A227', '&gt; 70 %')
+                : sw('#C96A6A', '&lt; −5') + sw('#e67e22', '−5–0') + sw('#8FA31E', '0–5')
+                    + sw('#27ae60', '&gt; +5 %') + sw('#9BA1A6', 'n/a');
+        }
+
+        // Tap sur une tuile → bandeau de détail sous le treemap (nom complet,
+        // CA, part, delta). Indispensable pour les catégories < 1 % dont la
+        // tuile est trop petite pour porter un texte. Re-tap → referme.
+        if (detailEl) {
+            const cells = host.querySelectorAll('.tm-cell');
+            cells.forEach((cell, i) => {
+                cell.addEventListener('click', () => {
+                    const wasSel = cell.classList.contains('sel');
+                    cells.forEach(c => c.classList.remove('sel'));
+                    if (wasSel) { detailEl.classList.remove('show'); return; }
+                    cell.classList.add('sel');
+                    const c = items[i];
+                    const share = total > 0 ? Math.round((c.value / total) * 1000) / 10 : 0;
+                    const delta = (c.delta != null && isFinite(c.delta)) ? Number(c.delta) : null;
+                    // La marge brute n'apparaît nulle part en texte : elle ne
+                    // sert qu'à la couleur conditionnelle des tuiles. Le détail
+                    // affiche le food cost, seul chiffre de coût montré.
+                    const m = marginPctFor(c.name, costs);
+                    detailEl.textContent = c.name + ' — ' + fmt(c.value) + ' · ' + String(share).replace('.', ',') + ' % ' + I18N.caShare
+                        + (m != null ? ' · FC ' + Math.round(100 - m) + ' %' : '')
+                        + (delta != null ? ' · ' + fmtDelta(delta).text.replace('.', ',') + ' vs N-1' : '');
+                    detailEl.classList.add('show');
+                });
+            });
+        }
+    }
+
+    function buildTreemap(shopId) {
+        const host = document.getElementById('pnl-tm-' + shopId);
+        const legendEl = document.getElementById('pnl-tml-' + shopId);
+        const detailEl = document.getElementById('pnl-tmd-' + shopId);
+        const scaleEl = document.getElementById('pnl-tms-' + shopId);
+        const d = _tmData[shopId];
+        if (!host || !d) return;
+        const render = () => renderTreemapInto(host, legendEl, d.cats, d.total, detailEl, scaleEl, d.costs);
+        render();
+        // Coûts matière par catégorie chargés en arrière-plan : dès qu'ils
+        // arrivent, le treemap se reconstruit en couleurs « marge ».
+        if (!d.costs) fetchCatCosts(shopId, () => { if (d.costs) render(); });
+    }
+
+    // ── COÛT MATIÈRE PAR CATÉGORIE ─────────────────────────────────────────
+    // Source : GET /shops/{id}/statistics/sales/product-category-groups
+    //          ?date_from&date_to&grouping (StatisticsRepository::
+    //          getSalesSplittedByGroupAndCategory) sur la fenêtre du P&L.
+    // Le schéma exact et la valeur attendue de `grouping` n'étant pas encore
+    // observés côté front, on tente plusieurs groupings et on extrait de
+    // façon tolérante, par entrée nommée : un montant de ventes et un coût
+    // (clés *cost*), sommés par nom de catégorie. Échec → repli silencieux
+    // (couleurs par delta N-1), réponse loggée en console pour ajustement.
+    const _catCostCache = {};
+
+    function extractCategoryCosts(node) {
+        const map = {};
+        let foundCost = false;
+        const numOf = v => (typeof v === 'number') ? v
+            : (typeof v === 'string' && v !== '' && isFinite(v)) ? Number(v)
+            : (v && typeof v === 'object' && typeof v.value === 'number') ? v.value : null;
+        const SALES_PREFS = ['turnover', 'sales', 'revenue', 'gross', 'value', 'amount', 'total', 'net'];
+
+        (function walk(n) {
+            if (Array.isArray(n)) { n.forEach(walk); return; }
+            if (!n || typeof n !== 'object') return;
+
+            let name = null;
+            ['category_name', 'category', 'group_name', 'name', 'label'].some(k => {
+                if (typeof n[k] === 'string' && n[k].trim() !== '') { name = n[k].trim(); return true; }
+                return false;
+            });
+
+            if (name) {
+                // UNE seule valeur de coût par entrée (jamais de somme : les
+                // réponses portent souvent plusieurs champs coût redondants —
+                // material_cost, total_cost… — dont l'addition double le FC).
+                // Noms exacts par priorité, puis première clé *cost* en repli.
+                const COST_PREFS = ['material_cost', 'materials_cost', 'food_cost', 'goods_cost', 'cost_of_goods', 'purchase_cost', 'total_cost', 'cost'];
+                const skip = k => /(pct|percent|ratio|rate|delta|margin|qty|quantity|count)/i.test(k);
+                let cost = null, sales = null;
+                for (let p = 0; p < COST_PREFS.length && cost == null; p++) {
+                    for (const k in n) {
+                        if (skip(k)) continue;
+                        if (k.toLowerCase() === COST_PREFS[p]) { const x = numOf(n[k]); if (x != null) cost = x; break; }
+                    }
+                }
+                if (cost == null) {
+                    for (const k in n) {
+                        if (skip(k)) continue;
+                        if (/cost/i.test(k)) { const x = numOf(n[k]); if (x != null) { cost = x; break; } }
+                    }
+                }
+                const hasCost = cost != null;
+                for (let p = 0; p < SALES_PREFS.length && sales == null; p++) {
+                    for (const k in n) {
+                        if (/cost|pct|percent|ratio|rate|delta|margin|qty|quantity|count/i.test(k)) continue;
+                        if (k.toLowerCase().indexOf(SALES_PREFS[p]) !== -1) {
+                            const x = numOf(n[k]);
+                            if (x != null) { sales = x; break; }
+                        }
+                    }
+                }
+                if (hasCost) {
+                    const key = name.toLowerCase();
+                    const e = map[key] || (map[key] = { sales: 0, cost: 0 });
+                    e.cost += cost;
+                    if (sales != null) e.sales += sales;
+                    foundCost = true;
+                }
+            }
+            for (const k in n) {
+                if (Object.prototype.hasOwnProperty.call(n, k) && n[k] && typeof n[k] === 'object') walk(n[k]);
+            }
+        })(node);
+        return foundCost ? map : null;
+    }
+
+    // Ventilation ventes/coût matière par catégorie sur une fenêtre ARBITRAIRE
+    // — source commune du treemap ET du Food Cost du P&L (jour, semaine, mois) :
+    // même agrégation partout, donc plus de divergence entre les périodes.
+    function fetchCategoryCosts(shopId, from, to, done) {
+        const cacheKey = shopId + '|' + from + '|' + to;
+        if (cacheKey in _catCostCache) { done(_catCostCache[cacheKey]); return; }
+
+        const groupings = ['category', 'group', 'month'];
+        (function attempt(i) {
+            if (i >= groupings.length) { _catCostCache[cacheKey] = null; done(null); return; }
+            ConsultantAjax.load({
+                endpoint: '/shops/' + shopId + '/statistics/sales/product-category-groups',
+                params: { date_from: from, date_to: to, grouping: groupings[i] },
+                onSuccess: (resp) => {
+                    const costs = extractCategoryCosts(resp);
+                    if (costs) {
+                        // Table de contrôle : permet de comparer les valeurs
+                        // extraites aux chiffres connus (ex. Halle/Viennoiserie
+                        // 523,20 € / 219,83 € → marge 58 %).
+                        try {
+                            const dbg = {};
+                            for (const k in costs) {
+                                dbg[k] = {
+                                    ventes: Math.round(costs[k].sales * 100) / 100,
+                                    cout: Math.round(costs[k].cost * 100) / 100,
+                                    marge: costs[k].sales > 0 ? (Math.round((1 - costs[k].cost / costs[k].sales) * 1000) / 10) + ' %' : 'n/a',
+                                };
+                            }
+                            console.info('[pnl] marges par catégorie — magasin ' + shopId + ' (' + from + ' → ' + to + ')', dbg);
+                        } catch (e) { /* debug uniquement */ }
+                        _catCostCache[cacheKey] = costs; done(costs);
+                    }
+                    else {
+                        console.warn('[pnl] product-category-groups (grouping=' + groupings[i] + ') sans coûts détectables', shopId, resp);
+                        attempt(i + 1);
+                    }
+                },
+                onError: (msg) => {
+                    console.warn('[pnl] product-category-groups (grouping=' + groupings[i] + ') en erreur', shopId, msg);
+                    attempt(i + 1);
+                },
+            });
+        })(0);
+    }
+
+    function fetchCatCosts(shopId, done) {
+        const d = _tmData[shopId];
+        if (!d || !d.from || !d.to) { done(); return; }
+        fetchCategoryCosts(shopId, d.from, d.to, (costs) => {
+            if (costs) d.costs = costs;
+            done();
+        });
+    }
+
+    function escHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function showError(shopId, msg) {
+        const skel = document.getElementById('pnl-skel-' + shopId);
+        if (skel) {
+            skel.innerHTML = `<div style="color:#c0392b;font-size:.78rem;text-align:center;padding:8px 0;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.125em"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg> ${I18N.loadError}<br>
+                <small style="opacity:.7;">${escHtml(msg)}</small>
+            </div>`;
+        }
+    }
+
+    // ── OVERHEAD (frais généraux) — proratisation semaine/jour ───────────────
+    // Les frais généraux sont saisis au MOIS. Le backend ne les renvoie que
+    // pour la vue mensuelle ; en semaine/jour ils arrivent à 0. On récupère le
+    // montant mensuel et on le proratise :
+    //   • semaine → mensuel / 4,3
+    //   • jour    → mensuel / (nombre de jours du mois courant)
+    // Puis on recalcule le Result (marge) avec cette valeur.
+    const WEEKS_PER_MONTH = 4.3;
+    const _monthlyOcCache = {};
+
+    function daysInCurrentMonth() {
+        const d = new Date();
+        return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    }
+
+    function overheadOf(data) {
+        const oc = data && data.overhead;
+        if (!oc) return null;
+        if (oc.value != null) return Number(oc.value);
+        if (oc.breakdown && oc.breakdown.month && oc.breakdown.month.value != null) {
+            return Number(oc.breakdown.month.value);
+        }
+        return null;
+    }
+
+    // Applique la proratisation à `data` (mutée) pour period ∈ {day, week}.
+    function prorateOverhead(period, data, monthlyOc) {
+        if (monthlyOc == null || !isFinite(monthlyOc)) return;
+        const divisor = period === 'week' ? WEEKS_PER_MONTH : daysInCurrentMonth();
+        const prorated = monthlyOc / divisor;
+
+        const prev = overheadOf(data) || 0;
+        data.overhead = Object.assign({}, data.overhead, { value: prorated, delta: null });
+
+        // Le Result n'incluait pas (ou peu) les frais généraux → on retire le
+        // complément proratisé pour que la marge soit correcte.
+        if (data.result && data.result.value != null) {
+            data.result = Object.assign({}, data.result, {
+                value: Number(data.result.value) - (prorated - prev),
+            });
+        }
+    }
+
+    // ── FOOD COST (coût matière) ────────────────────────────────────────────
+    // Source : GET /shops/{id}/statistics/daily-summary sur la fenêtre exacte
+    // du P&L (date_from/date_to). Côté backend :
+    // TransactionRepository::getMaterialCostInDataRange (tables recipe_cost /
+    // recipe_cost_archive). Le schéma exact de la réponse pouvant varier, on
+    // additionne récursivement les clés « coût matière » (material/food +
+    // cost/value/amount), en excluant pourcentages et deltas. Échec ou zéro →
+    // le P&L garde son affichage dérivé actuel.
+    const _foodCache = {};
+
+    function extractMaterialCost(node) {
+        // UNE SEULE clé de coût est retenue (material_cost prioritaire) puis
+        // sommée sur les buckets (jours) : additionner des clés redondantes
+        // (material_cost + total_cost…) doublerait le food cost — même bug
+        // que le FC à 84 % corrigé sur les catégories.
+        const SKIP = /(pct|percent|ratio|rate|delta|margin)/i;
+        const numOf = v => (typeof v === 'number') ? v
+            : (typeof v === 'string' && v !== '' && isFinite(v)) ? Number(v)
+            : (v && typeof v === 'object' && typeof v.value === 'number') ? v.value : null;
+
+        const names = [];
+        (function collect(n) {
+            if (Array.isArray(n)) { n.forEach(collect); return; }
+            if (!n || typeof n !== 'object') return;
+            for (const k in n) {
+                if (/(material|food)/i.test(k) && /(cost|value|amount)/i.test(k) && !SKIP.test(k) && numOf(n[k]) != null) {
+                    if (names.indexOf(k) === -1) names.push(k);
+                }
+                if (n[k] && typeof n[k] === 'object') collect(n[k]);
+            }
+        })(node);
+        if (!names.length) return null;
+
+        const PREFS = ['material_cost', 'materials_cost', 'food_cost', 'goods_cost', 'cost_of_goods'];
+        let key = null;
+        for (let p = 0; p < PREFS.length && !key; p++) {
+            key = names.find(n2 => n2.toLowerCase() === PREFS[p]) || null;
+        }
+        if (!key) key = names[0];
+
+        let sum = 0, found = false;
+        (function walk(n) {
+            if (Array.isArray(n)) { n.forEach(walk); return; }
+            if (!n || typeof n !== 'object') return;
+            for (const k in n) {
+                if (k === key) {
+                    const x = numOf(n[k]);
+                    if (x != null) { sum += x; found = true; continue; }
+                }
+                if (n[k] && typeof n[k] === 'object') walk(n[k]);
+            }
+        })(node);
+        return found ? sum : null;
+    }
+
+    // Récupère le coût matière de la fenêtre du P&L, l'injecte dans
+    // pnlData.food_cost puis appelle done() — TOUJOURS, même en erreur.
+    function loadFoodCost(shopId, period, pnlData, done) {
+        const key = shopId + '|' + period;
+        if (key in _foodCache) {
+            if (_foodCache[key] != null) pnlData.food_cost = _foodCache[key];
+            done(); return;
+        }
+        const from = pnlData && pnlData.date_from ? String(pnlData.date_from).slice(0, 10) : null;
+        const to   = pnlData && pnlData.date_to   ? String(pnlData.date_to).slice(0, 10)   : null;
+        if (!from || !to) { done(); return; }
+
+        // SOURCE PRIMAIRE : product-category-groups sur la fenêtre exacte du
+        // P&L — le food cost de la période = SOMME des coûts matière de
+        // toutes les catégories. Cette agrégation par fenêtre est VALIDÉE
+        // (FC 42 % Viennoiserie) et identique pour jour, semaine et mois :
+        // le FC de la semaine = somme de ses jours, par construction.
+        // (daily-summary, pensé pour une journée, divergeait sur les plages.)
+        fetchCategoryCosts(shopId, from, to, (costs) => {
+            if (costs) {
+                let total = 0;
+                for (const k in costs) total += Number(costs[k].cost) || 0;
+                if (total > 0) {
+                    _foodCache[key] = total;
+                    pnlData.food_cost = total;
+                    console.info('[pnl] food cost ' + period + ' (' + from + ' → ' + to + ') = ' + (Math.round(total * 100) / 100) + ' € (somme des catégories)');
+                    done(); return;
+                }
+            }
+            // REPLI : daily-summary (extraction mono-clé).
+            ConsultantAjax.load({
+                endpoint: '/shops/' + shopId + '/statistics/daily-summary',
+                params: { date_from: from, date_to: to, from: from, to: to },
+                onSuccess: (resp) => {
+                    const cost = extractMaterialCost(resp);
+                    _foodCache[key] = cost;
+                    if (cost != null && cost > 0) pnlData.food_cost = cost;
+                    else console.warn('[pnl] aucun coût matière détectable (catégories + daily-summary)', shopId, period, resp);
+                    done();
+                },
+                onError: (msg) => {
+                    console.warn('[pnl] daily-summary indisponible', shopId, period, msg);
+                    done();
+                },
+            });
+        });
+    }
+
+    // ── LOAD DATA ───────────────────────────────────────────────────────────
+
+    function loadPnl(shopId, period, dateFrom, dateTo) {
+        const skel = document.getElementById('pnl-skel-' + shopId);
+        const data = document.getElementById('pnl-data-' + shopId);
+
+        if (skel) skel.style.display = '';
+        if (data) data.style.display = 'none';
+
+        const params = { period };
+
+        const finish = (responseData) => {
+            // Le vrai food cost (coût matière) est chargé sur la même fenêtre
+            // que le P&L avant le rendu ; en cas d'échec on rend sans lui.
+            loadFoodCost(shopId, period, responseData, () => {
+                if (skel) skel.style.display = 'none';
+                if (data) data.style.display = '';
+                renderPnl(shopId, responseData);
+            });
+        };
+
+        ConsultantAjax.load({
+            endpoint: '/consultant/shops/' + shopId + '/pnl',
+            params,
+            onSuccess: (responseData) => {
+                // Vues mois/custom : inchangées.
+                if (period !== 'week' && period !== 'day') { finish(responseData); return; }
+
+                // Overhead mensuel déjà connu → proratise tout de suite.
+                if (_monthlyOcCache[shopId] != null) {
+                    prorateOverhead(period, responseData, _monthlyOcCache[shopId]);
+                    finish(responseData);
+                    return;
+                }
+
+                // Sinon on va chercher le montant mensuel une fois, puis on met en cache.
+                ConsultantAjax.load({
+                    endpoint: '/consultant/shops/' + shopId + '/pnl',
+                    params: { period: 'month' },
+                    onSuccess: (monthData) => {
+                        const monthlyOc = overheadOf(monthData);
+                        if (monthlyOc != null) _monthlyOcCache[shopId] = monthlyOc;
+                        prorateOverhead(period, responseData, monthlyOc);
+                        finish(responseData);
+                    },
+                    onError: () => { finish(responseData); }, // repli : affichage brut
+                });
+            },
+            onError: (msg) => {
+                showError(shopId, msg);
+            },
+        });
+    }
+
+    // ── TOGGLE & PERIOD ─────────────────────────────────────────────────────
+
+    document.querySelectorAll('.pnl-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const shopId   = this.dataset.shopId;
+            const pnlCard  = document.getElementById('pnl-' + shopId);
+            const isOpen   = pnlCard.classList.toggle('is-open');
+
+            this.setAttribute('aria-expanded', isOpen);
+            this.classList.toggle('open', isOpen);
+
+            if (isOpen && !pnlCard.dataset.loaded) {
+                pnlCard.dataset.loaded = 'day';
+                loadPnl(shopId, 'day');
+            }
+        });
+    });
+
+    // Period badge switching — delegated to each pnl-card
+    document.querySelectorAll('.pnl-card').forEach(card => {
+        const shopId  = card.dataset.shopId;
+
+        card.querySelectorAll('.pnl-badge').forEach(badge => {
+            badge.addEventListener('click', function () {
+                const period = this.dataset.period;
+
+                // Update active badge
+                card.querySelectorAll('.pnl-badge').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+
+                // Onglet « N vs N-1 » : affiche le comparatif (déjà rendu côté
+                // serveur), masque le P&L — aucune requête.
+                const cmpPanel = document.getElementById('pnl-compare-' + shopId);
+                const skelEl   = document.getElementById('pnl-skel-' + shopId);
+                const dataEl   = document.getElementById('pnl-data-' + shopId);
+                if (cmpPanel) cmpPanel.classList.toggle('is-open', period === 'compare');
+                if (period === 'compare') {
+                    if (skelEl) skelEl.style.display = 'none';
+                    if (dataEl) dataEl.style.display = 'none';
+                    return;
+                }
+                if (dataEl && card.dataset.loaded === period) { dataEl.style.display = ''; return; }
+
+                card.dataset.loaded = period;
+                loadPnl(shopId, period);
+            });
+        });
+
+    });
+
+    // ── COMPARAISON STRUCTURE ──────────────────────────────────────────────
+    // Tableau croisé : catégories en lignes × magasins en colonnes. Chaque
+    // cellule = poids de la catégorie dans le CA du magasin (%) + écart vs
+    // la moyenne réseau en points. Tap sur une cellule → montant € dans le
+    // bandeau détail. Source : les mêmes P&L que les cartes (une requête
+    // par magasin, cache serveur), % calculés sur la somme des catégories
+    // du magasin → chaque colonne totalise 100 %.
+    (function () {
+        const btn   = document.getElementById('cmpStructBtn');
+        const panel = document.getElementById('cmpStructPanel');
+        if (!btn || !panel || !CMP_SHOPS.length) return;
+        const tableEl  = document.getElementById('cmpTable');
+        const skelEl   = document.getElementById('cmpSkel');
+        const detailEl = document.getElementById('cmpDetail');
+        const barEl    = document.getElementById('cmpPeriodBar');
+
+        const _cache = {};            // period → résultats pnl par magasin
+        let curPeriod = 'day';
+
+        const pct1 = p => (Math.round(p * 10) / 10).toFixed(1).replace(/\.0$/, '').replace('.', ',');
+        const kOf  = n => String(n || '').trim().toLowerCase();
+
+        btn.addEventListener('click', function () {
+            const open = panel.style.display !== 'none';
+            panel.style.display = open ? 'none' : '';
+            btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+            if (!open && !_cache[curPeriod]) load(curPeriod);
+        });
+
+        barEl.querySelectorAll('.pnl-badge').forEach(badge => {
+            badge.addEventListener('click', function () {
+                barEl.querySelectorAll('.pnl-badge').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                curPeriod = this.dataset.period;
+                detailEl.classList.remove('show');
+                _cache[curPeriod] ? build(_cache[curPeriod]) : load(curPeriod);
+            });
+        });
+
+        function load(period) {
+            skelEl.style.display = '';
+            tableEl.innerHTML = '';
+            const results = {};
+            let pending = CMP_SHOPS.length;
+            CMP_SHOPS.forEach(s => {
+                ConsultantAjax.load({
+                    endpoint: '/consultant/shops/' + s.id + '/pnl',
+                    params: { period: period },
+                    onSuccess: d => { results[s.id] = d; if (--pending === 0) finish(period, results); },
+                    onError:  () => { results[s.id] = null; if (--pending === 0) finish(period, results); },
+                });
+            });
+        }
+
+        function finish(period, results) {
+            _cache[period] = results;
+            skelEl.style.display = 'none';
+            if (period === curPeriod) build(results);
+        }
+
+        function build(results) {
+            // Par magasin : {clé catégorie → montant}, total = somme des
+            // catégories (dénominateur des %, garantit un total de 100 %).
+            const perShop = CMP_SHOPS.map(s => {
+                const d = results[s.id];
+                const cats = (d && d.turnover && d.turnover.categories) || [];
+                const map = {}; let tot = 0;
+                cats.forEach(c => {
+                    const v = Number(c.value) || 0;
+                    if (v < 0) return;
+                    const k = kOf(c.name);
+                    if (!k) return;
+                    map[k] = (map[k] || 0) + v; tot += v;
+                });
+                return { shop: s, map: map, tot: tot };
+            });
+
+            // Union des catégories (nom d'affichage = premier rencontré),
+            // triées par poids réseau décroissant.
+            const disp = {};
+            perShop.forEach(p => {
+                Object.keys(p.map).forEach(k => { if (!(k in disp)) disp[k] = null; });
+            });
+            CMP_SHOPS.forEach(s => {
+                const d = results[s.id];
+                (((d || {}).turnover || {}).categories || []).forEach(c => {
+                    const k = kOf(c.name);
+                    if (k && disp[k] == null) disp[k] = String(c.name).trim();
+                });
+            });
+            if (!perShop.some(p => p.tot > 0)) {
+                detailEl.classList.remove('show');
+                tableEl.innerHTML = '<tr><td class="cmp-empty">' + I18N.noData + '</td></tr>';
+                return;
+            }
+
+            const rows = Object.keys(disp).map(k => {
+                const pcts = perShop.map(p => p.tot > 0 ? ((p.map[k] || 0) / p.tot) * 100 : null);
+                const have = pcts.filter(v => v != null);
+                const avg = have.reduce((a, b) => a + b, 0) / have.length;
+                return { key: k, name: disp[k], pcts: pcts, avg: avg };
+            }).sort((a, b) => b.avg - a.avg);
+
+            const cell = (row, i) => {
+                const p = row.pcts[i];
+                if (p == null) return '<td class="cmp-nd">—</td>';
+                const v = perShop[i].map[row.key] || 0;
+                const d = p - row.avg;
+                let cls = '';
+                if (p === 0) cls = 'cmp-zero';
+                else if (row.avg > 0 && p < 0.65 * row.avg) cls = 'cmp-low';
+                let dlt;
+                if (p === 0) dlt = '<span class="cmp-dlt" style="color:#8B0000;">✕ 0</span>';
+                else {
+                    const col = d >= 1 ? '#27ae60' : (d <= -0.35 * row.avg ? '#8B0000' : (d < -1 ? '#e67e22' : '#7a7168'));
+                    const arrow = d >= 1 ? '▲' : (d < -1 ? '▼' : '≈');
+                    dlt = '<span class="cmp-dlt" style="color:' + col + ';">' + arrow + ' ' + (d > 0 ? '+' : '') + d.toFixed(1).replace('.', ',') + ' pt</span>';
+                }
+                return '<td class="' + cls + '" data-cat="' + escHtml(row.name) + '" data-shop="' + i + '" data-val="' + v + '" data-pct="' + p + '" data-dlt="' + d.toFixed(1) + '">'
+                    + '<span class="cmp-pct">' + pct1(p) + ' %</span>' + dlt + '</td>';
+            };
+
+            tableEl.innerHTML =
+                '<tr><th class="cmp-rowh">' + I18N.cmpCategory + '</th><th class="cmp-netcol">' + I18N.cmpNetwork + '</th>'
+                + CMP_SHOPS.map(s => '<th>' + escHtml(shortName(s.name)) + '</th>').join('') + '</tr>'
+                + rows.map(row =>
+                    '<tr><td class="cmp-rowh">' + escHtml(row.name) + '</td>'
+                    + '<td class="cmp-netcol" style="color:#7a7168;">' + pct1(row.avg) + ' %</td>'
+                    + perShop.map((_, i) => cell(row, i)).join('') + '</tr>'
+                ).join('');
+        }
+
+        // Nom court pour l'en-tête de colonne : dernier segment après « - »
+        // (« Atelier by Berlo - Corbais » → « Corbais »).
+        function shortName(n) {
+            const parts = String(n || '').split(' - ');
+            return (parts.length > 1 ? parts[parts.length - 1] : String(n || '')).trim();
+        }
+
+        // Tap sur une cellule → bandeau détail avec le montant €.
+        tableEl.addEventListener('click', function (e) {
+            const td = e.target.closest('td[data-cat]');
+            if (!td) return;
+            tableEl.querySelectorAll('td.sel').forEach(x => x.classList.remove('sel'));
+            td.classList.add('sel');
+            const shop = CMP_SHOPS[Number(td.dataset.shop)];
+            const d = Number(td.dataset.dlt);
+            const dTxt = (d > 0 ? '+' : '') + d.toFixed(1).replace('.', ',') + ' pt ' + I18N.cmpVsNetwork;
+            detailEl.textContent = td.dataset.cat + ' — ' + shortName(shop.name) + ' · ' + fmt(Number(td.dataset.val))
+                + ' · ' + pct1(Number(td.dataset.pct)) + ' % ' + I18N.caShare + ' · ' + dTxt;
+            detailEl.classList.add('show');
+        });
+    })();
+
+    // ── Ouverture directe depuis l'accueil ──────────────────────────────────
+    // ?focus={id}&period=day&treemap=1 : scroll sur le magasin, P&L ouvert
+    // sur la période demandée (défaut : AUJOURD'HUI), treemap des catégories
+    // déplié dès que les données sont rendues. Exécuté APRÈS le binding des
+    // toggles et badges (les clics simulés doivent avoir leurs handlers).
+    (function () {
+        const q = new URLSearchParams(window.location.search);
+        const focusId = q.get('focus');
+        if (!focusId) return;
+        const period = ['day', 'week', 'month'].indexOf(q.get('period')) !== -1 ? q.get('period') : 'day';
+
+        const toggle = document.querySelector('.pnl-toggle-btn[data-shop-id="' + focusId + '"]');
+        if (!toggle) return;
+        const shopCard = toggle.closest('.card');
+        if (shopCard) {
+            // Auto-focus : la carte glisse au CENTRE de l'écran, puis un halo
+            // aux couleurs de la marque signale le magasin ciblé.
+            setTimeout(() => {
+                shopCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                shopCard.classList.add('shop-focus-glow');
+                shopCard.addEventListener('animationend', () => shopCard.classList.remove('shop-focus-glow'), { once: true });
+            }, 80);
+        }
+
+        toggle.click();   // ouvre le P&L → charge la période « day » par défaut
+        if (period !== 'day') {
+            const badge = document.querySelector('#pnl-' + focusId + ' .pnl-badge[data-period="' + period + '"]');
+            if (badge) badge.click();
+        }
+
+        if (q.get('treemap') === '1') {
+            // Déplie le treemap dès que la ligne TurnOver est rendue (données
+            // chargées) — le conteneur doit être visible pour que le treemap
+            // mesure sa largeur.
+            let tries = 0;
+            const timer = setInterval(function () {
+                const toRow = document.getElementById('pnl-to-row-' + focusId);
+                if (toRow) {
+                    clearInterval(timer);
+                    const cats = document.getElementById('pnl-cats-' + focusId);
+                    if (cats && !cats.classList.contains('is-open')) toRow.click();
+                } else if (++tries > 60) {
+                    clearInterval(timer);   // données jamais arrivées → abandon silencieux
+                }
+            }, 150);
+        }
+    })();
+
+})();
+</script>
+{% include "shop/_kpi_modal_script.twig" %}
 {% endblock %}

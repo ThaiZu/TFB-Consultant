@@ -1,23 +1,75 @@
+{% import "components/_icons.twig" as icons %}
 {% set status = t.status ?? 'PENDING' %}
-<div class="task-card">
+{# Une tâche faite qui porte une pièce jointe s'ouvre : photo + note + avis. #}
+{% set openable = status == 'DONE' and (t.attachment_id ?? null) %}
+<div class="task-card{{ openable ? ' task-openable' : '' }}"
+     {% if openable %}role="button" tabindex="0" data-done="{{ {
+        att: t.attachment_id,
+        file: t.attachment_filename ?? null,
+        name: t.task_name ?? t.name ?? '',
+        by: t.completed_by ?? null,
+        at: t.completed_at ?? null,
+        note: t.note ?? null,
+        task_id: t.task_id ?? null,
+        checklist_id: t.checklist_id ?? null,
+        completion_id: t.completion_id ?? null,
+        rating: t.review_rating ?? null,
+        comment: t.review_comment ?? null,
+        accepted: t.review_is_accepted ?? null
+     }|json_encode|e('html_attr') }}"{% endif %}>
     <div class="task-status-icon {{ status == 'DONE' ? 'status-done' : (status == 'SKIPPED' ? 'status-skipped' : (status == 'FAILED' ? 'status-failed' : 'status-pending')) }}">
-        {% if status == 'DONE' %}<i class="bi bi-check2-circle"></i>{% elseif status == 'SKIPPED' %}<i class="bi bi-skip-forward-circle"></i>{% elseif status == 'FAILED' %}<i class="bi bi-x-circle"></i>{% else %}<i class="bi bi-hourglass-split"></i>{% endif %}
+        {% if status == 'DONE' %}{{ icons.svg('check-circle') }}{% elseif status == 'SKIPPED' %}{{ icons.svg('skip-forward') }}{% elseif status == 'FAILED' %}{{ icons.svg('circle-x') }}{% else %}{{ icons.svg('hourglass') }}{% endif %}
     </div>
     <div class="flex-grow-1">
-        <div class="task-name">{{ t.task_name }}</div>{% if t.checklist_name %}<div class="task-meta"><i class="bi bi-clipboard-check me-1"></i>{{ t.checklist_name }}</div>{% endif %}
+        <div class="task-name">{{ t.task_name }}</div>{% if t.checklist_name and not hide_checklist|default(false) %}<div class="task-meta"><span class="me-1">{{ icons.svg('clipboard-check') }}</span>{{ t.checklist_name }}</div>{% endif %}
         <div class="task-meta">
-            {% if t.is_mandatory %}<span class="task-badge badge-mandatory"><i class="bi bi-exclamation-triangle-fill"></i>obowiązkowe</span>{% endif %}
-            {% if t.requires_photo %}<span class="task-badge badge-photo"><i class="bi bi-camera-fill"></i>zdjęcie</span>{% endif %}
-            {% if t.execution_time %}<span class="task-badge badge-time"><i class="bi bi-clock"></i>{{ t.execution_time | slice(0, 5) }}</span>{% endif %}
+            {% if t.is_mandatory %}<span class="task-badge badge-mandatory">{{ icons.svg('alert-triangle') }}{{ translations.badge_mandatory ?? 'obligatoire' }}</span>{% endif %}
+            {% if t.requires_photo %}<span class="task-badge badge-photo">{{ icons.svg('camera') }}{{ translations.badge_photo ?? 'photo' }}</span>{% endif %}
+            {% if t.execution_time %}<span class="task-badge badge-time">{{ icons.svg('clock') }}{{ t.execution_time | slice(0, 5) }}</span>{% endif %}
         </div>
         {% if t.completed_by and status == 'DONE' %}
-            <div class="task-by"><i class="bi bi-person-check me-1"></i>{{ t.completed_by }}{% if t.completed_at %} · {{ t.completed_at | date('H:i') }}{% endif %}</div>
+            <div class="task-by"><span class="me-1">{{ icons.svg('user-check') }}</span>{{ t.completed_by }}{% if t.completed_at %} · {{ t.completed_at | date('H:i') }}{% endif %}</div>
+        {% endif %}
+        {% if t.note %}<div class="task-note"><span class="me-1">{{ icons.svg('message-square') }}</span>{{ t.note }}</div>{% endif %}
+        {# Avis du consultant : une seule ligne, « Vérifié par <qui> le <quand> ».
+           Le détail (note, conformité, commentaire) vit dans la modale. La
+           couleur suffit à signaler un contrôle non conforme — rouge au lieu
+           de vert, sans mot supplémentaire. #}
+        {# L'API ne dit ni QUI a vérifié ni QUAND — seulement qu'un avis existe.
+           On s'en tient donc au fait : « Vérifié ». La couleur porte le sens :
+           vert si conforme, rouge si l'avis rejette la réalisation. #}
+        {% if t.review_rating is not null or t.review_is_accepted is not null or t.review_by %}
+            <div class="task-rev{{ t.review_is_accepted is not null and not t.review_is_accepted ? ' ko' : '' }}">
+                {{ icons.svg('user-check', 12) }}
+                <span>{{ translations.verified ?? 'Vérifié' }}</span>
+            </div>
         {% endif %}
         {% if t.review_id %}
-            <div class="task-by"><i class="bi bi-person-check me-1"></i>Recenzja: {{ t.review_by_name ?? 'Autor niedostępny' }}{% if t.reviewed_at %} · {{ t.reviewed_at }}{% endif %}</div>
-            <div class="task-by">{% if t.admin_validated_at %}zwalidowano: {{ t.admin_validated_by_name ?? 'Autor niedostępny' }} · {{ t.admin_validated_at }}{% else %}oczekuje na walidację{% endif %}</div>
-            {% if not t.admin_validated_at %}<button type="button" class="btn btn-sm btn-outline-primary review-validate" data-review-id="{{ t.review_id }}">Waliduj</button>{% endif %}
+            <div class="task-by">
+                {{ icons.svg('user-check', 12) }}
+                {{ translations.review_label ?? 'Recenzja' }}:
+                {{ t.review_by_name ?? t.review_by ?? (translations.author_unavailable ?? 'Auteur indisponible') }}
+                {% if t.reviewed_at %} · {{ t.reviewed_at }}{% endif %}
+            </div>
+            <div class="task-by">
+                {% if t.admin_validated_at %}
+                    {{ translations.review_validated ?? 'Validé' }}:
+                    {{ t.admin_validated_by_name ?? (translations.author_unavailable ?? 'Auteur indisponible') }}
+                    · {{ t.admin_validated_at }}
+                {% else %}
+                    {{ translations.review_waiting_validation ?? 'En attente de validation' }}
+                {% endif %}
+            </div>
+            {% if not t.admin_validated_at %}
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary review-validate"
+                        data-review-id="{{ t.review_id }}">
+                    {{ translations.validate ?? 'Valider' }}
+                </button>
+            {% endif %}
         {% endif %}
-        {% if t.note %}<div class="task-note"><i class="bi bi-chat-left-text me-1"></i>{{ t.note }}</div>{% endif %}
+        {% if openable %}
+            <div class="task-see">{{ icons.svg('image', 13) }}{{ translations.see_photo ?? 'Voir la photo' }}</div>
+        {% endif %}
     </div>
 </div>

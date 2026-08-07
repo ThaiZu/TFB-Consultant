@@ -4,7 +4,7 @@ define('ROOT',
     (((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
         (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https'))
         ? 'https://'
-        : 'http://') . $_SERVER['SERVER_NAME'] . '/pwa_consultant');
+        : 'http://') . $_SERVER['SERVER_NAME'] . '/consultant');
 
 // API konsultanta jest hostowane osobno (inny host niż frontend).
 // Nadpisz przez env CONSULTANT_API_BASE (np. w .htaccess: SetEnv), inaczej

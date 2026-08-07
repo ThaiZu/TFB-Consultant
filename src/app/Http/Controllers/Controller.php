@@ -150,7 +150,7 @@ class Controller
 
         $debug = defined('DEBUG') && DEBUG;
 
-        $cacheDir = sys_get_temp_dir() . '/pwa_consultant_twig';
+        $cacheDir = sys_get_temp_dir() . '/consultant_twig';
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0700, true);
         }

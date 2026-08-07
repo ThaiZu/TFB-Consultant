@@ -29,7 +29,7 @@ class ValuationController extends Controller
 
     private static function cachePath(): string
     {
-        return sys_get_temp_dir() . '/pwa_consultant_valuation_cache_v' . self::CACHE_VERSION . '.json';
+        return sys_get_temp_dir() . '/consultant_valuation_cache_v' . self::CACHE_VERSION . '.json';
     }
 
     /**

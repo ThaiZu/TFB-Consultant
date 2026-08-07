@@ -11,7 +11,7 @@
        Elle vivait en bas de page, après le bloc `content` : un script inline
        placé dans `content` — plusieurs écrans le font — s'exécutait donc avec
        une racine VIDE et appelait « /trends/data » à la racine du domaine au
-       lieu de « /pwa_consultant/trends/data ». Résultat : 404, écran vide. #}
+       lieu de « /consultant/trends/data ». Résultat : 404, écran vide. #}
     <script>window.__consultantRoot = {{ (ROOT ?? '')|json_encode|raw }};</script>
 
     {# Ouvre la connexion aux serveurs de polices en amont (DNS+TLS) pendant que
@@ -367,7 +367,7 @@
   "prefetch": [
     {
       "source": "document",
-      "where": { "href_matches": "/pwa_consultant/*" },
+      "where": { "href_matches": "/consultant/*" },
       "eagerness": "moderate"
     }
   ]
@@ -412,7 +412,7 @@
         if (!("serviceWorker" in navigator)) return;
         window.addEventListener("load", async () => {
             try {
-                const reg = await navigator.serviceWorker.register("/pwa_consultant/sw.js", { scope: "/pwa_consultant/" });
+                const reg = await navigator.serviceWorker.register("/consultant/sw.js", { scope: "/consultant/" });
                 console.log("SW registered", reg);
             } catch (e) {
                 console.warn("SW register failed", e);
@@ -521,7 +521,7 @@
         const banner = document.createElement('div');
         banner.id = 'pwa-banner';
         banner.innerHTML = `
-            <img class="pwa-icon" src="/pwa_consultant/assets/pwa/icon-192.png" alt="icon">
+            <img class="pwa-icon" src="/consultant/assets/pwa/icon-192.png" alt="icon">
             <div class="pwa-body">
                 <div class="pwa-title">{{ translations.install_app ?? "Installer l'application" }}</div>
                 <div class="pwa-sub">{{ translations.install_offline_hint ?? "Ajouter à l'écran d'accueil — fonctionne hors ligne" }}</div>

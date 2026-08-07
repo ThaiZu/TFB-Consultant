@@ -13,7 +13,7 @@
 # dessus, puis passer `sensibles` à true au lancement.
 #
 # Secrets attendus (Settings → Secrets and variables → Actions) :
-#   CAPTURE_BASE   l'adresse du panel, ex. https://185.180.206.46/pwa_consultant
+#   CAPTURE_BASE   l'adresse du panel, ex. https://185.180.206.46/consultant
 #   CAPTURE_USER   le téléphone d'un compte consultant
 #   CAPTURE_PASS   son mot de passe
 #

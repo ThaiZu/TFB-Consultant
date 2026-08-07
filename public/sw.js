@@ -1,4 +1,4 @@
-/* /pwa_consultant/sw.js */
+/* /consultant/sw.js */
 const VERSION = "v1.4.0";
 const STATIC_CACHE = `static-${VERSION}`;
 
@@ -24,7 +24,7 @@ function isGET(req) {
 
 function isStaticAsset(url) {
     return (
-        url.pathname.startsWith("/pwa_consultant/assets/") ||
+        url.pathname.startsWith("/consultant/assets/") ||
         url.pathname.endsWith(".css") ||
         url.pathname.endsWith(".js") ||
         url.pathname.endsWith(".png") ||
@@ -111,7 +111,7 @@ self.addEventListener("fetch", (event) => {
             return await fetch(req);
         } catch (e) {
             if (req.mode === "navigate") {
-                return Response.redirect("/pwa_consultant/offline.html", 302);
+                return Response.redirect("/consultant/offline.html", 302);
             }
             throw e;
         }

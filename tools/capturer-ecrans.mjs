@@ -16,7 +16,7 @@
  * `--format=mobile` pour les modules qui se regardent ailleurs.
  *
  * Usage :
- *   node tools/capturer-ecrans.mjs --module=consultant --base=https://serveur/pwa_consultant
+ *   node tools/capturer-ecrans.mjs --module=consultant --base=https://serveur/consultant
  *
  * Ces écrans demandent une session ouverte. Deux façons de la donner :
  *   · laisser le script se connecter — c'est le plus simple :

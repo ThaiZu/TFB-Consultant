@@ -571,7 +571,7 @@ class ShopRepository
 
     private static function breakerPath(): string
     {
-        return sys_get_temp_dir() . '/pwa_consultant_batch_breaker.json';
+        return sys_get_temp_dir() . '/consultant_batch_breaker.json';
     }
 
     /** État du disjoncteur : lu une fois sur disque, tenu à jour en mémoire. */

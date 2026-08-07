@@ -6,14 +6,14 @@ name: Deploy to server (SSH / rsync)
 # sandbox cannot — that's why this runs in Actions, not from the chat session).
 #
 # This app has a front controller in public/ (public/index.php). The URL
-#   http://<host>/pwa_consultant
+#   http://<host>/consultant
 # must therefore map to the app's public/ directory, while config/ src/ vendor/
 # live one level up, outside the web-served folder.
 #
 # Layout created on the server:
-#   APP_DIR   = /var/www/app/pwa_consultant   (full app: config src vendor public …)
+#   APP_DIR   = /var/www/app/consultant   (full app: config src vendor public …)
 #   WEB_ROOT  = /var/www/html                 (Apache docroot)
-#   symlink   /var/www/html/pwa_consultant -> /var/www/app/pwa_consultant/public
+#   symlink   /var/www/html/consultant -> /var/www/app/consultant/public
 #
 # ─── One-time setup (GitHub → Settings → Secrets and variables → Actions) ─────
 #   Secrets (same names as WebShop / back_office_ws_franchisee):
@@ -22,13 +22,13 @@ name: Deploy to server (SSH / rsync)
 #     SSH_PASSWORD   that user's password
 #   Optional repo Variables (override the defaults below):
 #     SSH_PORT       ssh port (default 22)
-#     APP_DIR        full-app dir on server (default /var/www/app/pwa_consultant)
+#     APP_DIR        full-app dir on server (default /var/www/app/consultant)
 #     WEB_ROOT       Apache docroot        (default /var/www/html)
-#     URL_PATH       url path segment      (default pwa_consultant)
+#     URL_PATH       url path segment      (default consultant)
 #
 #   Apache requirements for the symlink + .htaccess to work:
 #     • Options +FollowSymLinks (or +SymLinksIfOwnerMatch) on the docroot
-#     • AllowOverride All   (so public/.htaccess "RewriteBase /pwa_consultant/" applies)
+#     • AllowOverride All   (so public/.htaccess "RewriteBase /consultant/" applies)
 #     • mod_rewrite enabled
 #
 #   Notes:
@@ -59,9 +59,9 @@ jobs:
         env:
           SSHPASS: ${{ secrets.SSH_PASSWORD }}
         run: |
-          APP_DIR='${{ vars.APP_DIR || '/var/www/app/pwa_consultant' }}'
+          APP_DIR='${{ vars.APP_DIR || '/var/www/app/consultant' }}'
           WEB_ROOT='${{ vars.WEB_ROOT || '/var/www/html' }}'
-          URL_PATH='${{ vars.URL_PATH || 'pwa_consultant' }}'
+          URL_PATH='${{ vars.URL_PATH || 'consultant' }}'
           sshpass -e ssh -p ${{ vars.SSH_PORT || '22' }} \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
@@ -120,7 +120,7 @@ jobs:
         env:
           SSHPASS: ${{ secrets.SSH_PASSWORD }}
         run: |
-          APP_DIR='${{ vars.APP_DIR || '/var/www/app/pwa_consultant' }}'
+          APP_DIR='${{ vars.APP_DIR || '/var/www/app/consultant' }}'
           sshpass -e rsync -rltDz --omit-dir-times \
             --exclude '.git' --exclude '.github' --exclude '.idea' \
             -e "ssh -p ${{ vars.SSH_PORT || '22' }} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
@@ -133,7 +133,7 @@ jobs:
           sshpass -e ssh -p ${{ vars.SSH_PORT || '22' }} \
             -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" bash -s << 'REMOTE'
-          BASE="http://localhost/${{ vars.URL_PATH || 'pwa_consultant' }}"
+          BASE="http://localhost/${{ vars.URL_PATH || 'consultant' }}"
           echo "== app page: $BASE/ =="
           code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/")
           echo "  HTTP $code  $BASE/"

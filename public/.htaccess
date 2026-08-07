@@ -1,5 +1,5 @@
 RewriteEngine On
-RewriteBase /pwa_consultant/
+RewriteBase /consultant/
 
 # TEST MODE (DEV_NO_AUTH) disabled — real authentication is now required.
 # To temporarily re-enable the no-auth bypass, uncomment the line below and

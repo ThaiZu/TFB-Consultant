@@ -70,7 +70,7 @@ class AuthController extends Controller
     // ─────────────────────────────────────────────────────────────────────
     //  Diagnostic du login — désactivé par défaut.
     //  Activer temporairement avec `SetEnv AUTH_DIAG 1` dans public/.htaccess,
-    //  puis ouvrir /pwa_consultant/auth?diag=1. À RETIRER après diagnostic.
+    //  puis ouvrir /consultant/auth?diag=1. À RETIRER après diagnostic.
     // ─────────────────────────────────────────────────────────────────────
     private function diagEnabled(): bool
     {

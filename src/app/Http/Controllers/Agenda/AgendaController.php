@@ -395,7 +395,7 @@ class AgendaController extends Controller
         // Le calcul compare la boutique à la moyenne réseau du mois : c'est
         // coûteux (métriques de toutes les boutiques). Cache serveur par
         // (boutique, période) — les mois passés ne changent plus.
-        $cache = sys_get_temp_dir() . '/pwa_consultant_levers_' . $shopId . '_' . $period . '.json';
+        $cache = sys_get_temp_dir() . '/consultant_levers_' . $shopId . '_' . $period . '.json';
         if (!isset($_GET['fresh']) && is_file($cache) && (time() - (int)@filemtime($cache)) < 1800) {
             $c = json_decode((string)@file_get_contents($cache), true);
             if (is_array($c) && !empty($c['levers'])) {

@@ -21,7 +21,7 @@ use Throwable;
 class GoogleRatingRepository
 {
     private const CACHE_TTL = 43200;   // 12 h
-    private const CACHE_DIR = 'pwa_consultant_google';
+    private const CACHE_DIR = 'consultant_google';
 
     private ?array $cfg = null;
     private bool $tried = false;

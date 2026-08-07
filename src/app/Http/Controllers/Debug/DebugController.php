@@ -12,7 +12,7 @@ use App\Consultant\core\Support\Route;
 /**
  * Diagnostic P&L — désactivé par défaut.
  * Activer avec `SetEnv PNL_DIAG 1` dans public/.htaccess, puis ouvrir
- *   /pwa_consultant/pnl-debug?shop=ID&period=month
+ *   /consultant/pnl-debug?shop=ID&period=month
  * Affiche la réponse brute de /consultant/shops/{id}/pnl (session connectée).
  * À RETIRER après diagnostic.
  */
@@ -56,7 +56,7 @@ class DebugController extends Controller
 
         if (!str_starts_with($endpoint, '/consultant/')) {
             echo '<p>Ajoute <code>?endpoint=/consultant/…</code> (préfixe /consultant/ requis).</p>';
-            echo '<p>Ex : <code>/pwa_consultant/api-debug?endpoint=/consultant/shops/summary</code></p>';
+            echo '<p>Ex : <code>/consultant/api-debug?endpoint=/consultant/shops/summary</code></p>';
             echo '<p>Les paramètres de l’endpoint se passent à la suite :<br>'
                . '<code>?endpoint=/consultant/shops/4/pnl/monthly&amp;from=2025-07&amp;to=2026-06</code></p>';
             echo '<p>Comparaison des trois sources de CA : <code>?ca=1</code></p>';
@@ -597,7 +597,7 @@ class DebugController extends Controller
 
         if ($shop === 0) {
             echo '<p>Ajoute <code>?shop=ID&period=month</code> (ou week / day) à l\'URL.</p>';
-            echo '<p>Ex : <code>/pwa_consultant/pnl-debug?shop=1&period=month</code> — ou <code>?all=1</code> pour tous les magasins.</p>';
+            echo '<p>Ex : <code>/consultant/pnl-debug?shop=1&period=month</code> — ou <code>?all=1</code> pour tous les magasins.</p>';
             echo '</body>';
             return;
         }

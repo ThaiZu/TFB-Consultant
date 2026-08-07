@@ -36,7 +36,7 @@ barre des tâches Windows, ni possibilité d'en sortir au clic) :
 @echo off
 REM Kiosque plein écran — Consultant Panel
 start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" ^
-  --kiosk "http://185.180.206.46/pwa_consultant/" ^
+  --kiosk "http://185.180.206.46/consultant/" ^
   --no-first-run --disable-session-crashed-bubble --noerrdialogs
 ```
 
@@ -44,7 +44,7 @@ Avec Microsoft Edge :
 
 ```bat
 start "" "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" ^
-  --kiosk "http://185.180.206.46/pwa_consultant/" --edge-kiosk-type=fullscreen
+  --kiosk "http://185.180.206.46/consultant/" --edge-kiosk-type=fullscreen
 ```
 
 - Sortie du kiosque : **Alt+F4** (ou Ctrl+Alt+Suppr).

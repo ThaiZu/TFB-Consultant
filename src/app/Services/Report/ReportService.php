@@ -286,7 +286,7 @@ class ReportService
         // que le mois est passé → cache disque par période. Sans ce cache, le
         // premier appel enchaînait ~50 requêtes API et la requête AJAX
         // expirait avant de répondre.
-        $cacheFile = sys_get_temp_dir() . '/pwa_consultant_netavg_' . sprintf('%04d-%02d', $year, $month) . '.json';
+        $cacheFile = sys_get_temp_dir() . '/consultant_netavg_' . sprintf('%04d-%02d', $year, $month) . '.json';
         $netAvg = null;
         if (is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 1800) {
             $c = json_decode((string)@file_get_contents($cacheFile), true);

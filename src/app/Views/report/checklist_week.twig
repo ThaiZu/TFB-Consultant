@@ -1,0 +1,262 @@
+{% extends "layouts/mobile_base.twig" %}
+{% import "components/_icons.twig" as icons %}
+{% import "report/_checklist_macros.twig" as m %}
+{% set active_nav = 'reports' %}
+
+{# Le navigateur tire le nom du fichier PDF de <title>. Il vaut donc mieux
+   « Checklist hebdo - Atelier by - Halle - S31 27-07 au 01-08-2026.pdf » qu'un
+   « Rapport — Consultant Panel.pdf » que rien ne distingue d'un autre.
+   Pas de « / » ni de « : » : les navigateurs les remplacent dans un nom de
+   fichier, et le résultat devient illisible. #}
+{% block title %}{{ translations.ck_week_file ?? 'Checklist hebdo' }} - {{ report.shop.name ?? '' }} - S{{ report.week_no }} {{ report.from|date('d-m') }} au {{ report.to|date('d-m-Y') }}{% endblock %}
+{% block page_title %}{{ translations.ck_week_title ?? 'Checklist Tâches' }}{% endblock %}
+{% block page_subtitle %}{{ report.shop.name ?? '' }}{% endblock %}
+
+{% block head %}{% include "report/_checklist_style.twig" %}{% endblock %}
+
+{% block content %}
+{# Macros importées DANS le bloc : rendu isolément — ce que fait le
+   partage par lien — un import de tête n’est pas mis en place. #}
+{% import "components/_icons.twig" as icons %}
+{% import "report/_checklist_macros.twig" as m %}
+<div class="page-content-loaded">
+
+    <a href="{{ ROOT }}/reports" class="app-back-btn ck-noprint">
+        {{ icons.svg('chevron-left', 16) }}<span>{{ translations.back_reports ?? 'Rapports' }}</span>
+    </a>
+
+    <div class="ck-nav ck-noprint">
+        <a href="{{ ROOT }}/reports/checklist/week?scope={{ shop_id }}&week={{ prev_week }}">‹ {{ translations.prev ?? 'Préc.' }}</a>
+        <span class="cur">{{ report.from|date('d/m') }} → {{ report.to|date('d/m/Y') }}</span>
+        {% if next_week %}
+            <a href="{{ ROOT }}/reports/checklist/week?scope={{ shop_id }}&week={{ next_week }}">{{ translations.next ?? 'Suiv.' }} ›</a>
+        {% endif %}
+        <button type="button" onclick="window.print()" class="btn btn-primary rounded-pill px-3 fw-700"
+                style="font-size:.78rem;min-height:44px;">
+            <span class="me-1">{{ icons.svg('download', 15) }}</span>{{ translations.print_pdf ?? 'PDF' }}
+        </button>
+    </div>
+
+{% if report.totals is not defined %}
+    <div class="ck-empty">{{ translations.no_data ?? 'Rapport indisponible.' }}</div>
+{% else %}
+    {# Noms de jours en français : le filtre date() de PHP rend « Mon », pas
+   « Lun ». Même tableau que la grille de l'agenda. #}
+    {% set jours = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'] %}
+    {% set t = report.totals %}
+    {% set th = report.thresholds %}
+
+    <div class="ck">
+    {# Voir checklist_month.twig : en-tête recopié en haut de chaque feuille
+       à l'impression, invisible à l'écran. #}
+    <table class="ck-sheet"><thead><tr><td>
+        <div class="ck-runhead">
+            <b>{{ report.shop.name }}</b>
+            <span>{{ translations.ck_kicker_week ?? 'Checklist Tâches · Hebdomadaire' }}</span>
+            <span class="sp">{{ report.from|date('d/m/Y') }} → {{ report.to|date('d/m/Y') }}</span>
+        </div>
+    </td></tr></thead><tbody><tr><td>
+        <div class="ck-head">
+            <span class="ck-kicker">{{ translations.ck_kicker_week ?? 'Checklist Tâches · Hebdomadaire' }}</span>
+            <h1 class="ck-title">{{ report.shop.name }}</h1>
+            <div class="ck-meta">
+                {% if current_user %}<span>{{ translations.consultant ?? 'Consultant' }} <b>{{ current_user.name ?? current_user.display_name ?? '—' }}</b></span>{% endif %}
+                {% if report.shop.franchisee %}<span>{{ translations.franchisee ?? 'Franchisé' }} <b>{{ report.shop.franchisee }}</b></span>{% endif %}
+                <span>{{ translations.week ?? 'Semaine' }} <b>S{{ report.week_no }}</b> · <b>{{ report.from|date('d/m') }} → {{ report.to|date('d/m/Y') }}</b></span>
+            </div>
+            {% if report.checklists is not empty %}
+                <div class="ck-chips">
+                    {% for name in report.checklists %}<span class="ck-chip">{{ name }}</span>{% endfor %}
+                </div>
+            {% endif %}
+        </div>
+
+        {# ── Synthèse ───────────────────────────────────────────────────── #}
+        <div class="ck-sec">
+            <div class="ck-sec-h">{{ translations.week_summary ?? 'Synthèse de la semaine' }}</div>
+            <div class="ck-kpis">
+                <div class="ck-kpi {{ m.kcls(t.pct_done, th) }}">
+                    <div class="ck-kpi-v">{{ t.pct_done is null ? '—' : t.pct_done|number_format(0, ',', ' ') ~ ' %' }}</div>
+                    <div class="ck-kpi-l">{{ translations.kpi_done ?? 'Taux de réalisation' }}</div>
+                    <div class="ck-kpi-sub"><b>{{ t.done }}</b> / {{ t.planned }}
+                        {%- if t.blocking_missed > 0 %} · <b style="color:#c0392b">{{ t.blocking_missed }}</b>
+                            {{ translations.blocking_missed ?? 'bloquantes non faites' }}{% endif %}</div>
+                </div>
+                <div class="ck-kpi {{ m.kcls(t.pct_conf, th) }}">
+                    <div class="ck-kpi-v">{{ t.pct_conf is null ? '—' : t.pct_conf|number_format(0, ',', ' ') ~ ' %' }}</div>
+                    <div class="ck-kpi-l">{{ translations.kpi_conf ?? 'Taux de conformité' }}</div>
+                    <div class="ck-kpi-sub"><b>{{ t.conform }}</b> {{ translations.conform_of ?? 'conformes /' }} {{ t.reviewed }} {{ translations.reviewed ?? 'évaluées' }}
+                        {%- if t.avg_rating is not null %} · {{ translations.rating ?? 'note' }} <b>{{ t.avg_rating|number_format(1, ',', ' ') }}/5</b>{% endif %}</div>
+                </div>
+                <div class="ck-kpi {{ t.nc > 0 ? 'k-ko' : 'k-ok' }}">
+                    <div class="ck-kpi-v">{{ t.nc }}</div>
+                    <div class="ck-kpi-l">{{ translations.kpi_nc ?? 'Non-conformités' }}</div>
+                    <div class="ck-kpi-sub"><b>{{ t.nc_major }}</b> {{ translations.major ?? 'majeures' }} ·
+                        <b>{{ t.nc_minor }}</b> {{ translations.minor ?? 'mineures' }} ·
+                        <b>{{ t.lifted }}</b> {{ translations.lifted ?? 'levées' }}</div>
+                </div>
+            </div>
+            {% if t.reviewed == 0 %}
+                {# Note moyenne, taux de conformité et conformité par checklist
+                   viennent TOUS de l'avis consultant. Quand il n'y en a aucun,
+                   il faut dire lequel des deux cas s'applique — sinon on laisse
+                   croire à une boutique irréprochable ou à un bug. #}
+                <div class="ck-note">
+                    {% set dg = report.diag ?? {} %}
+                    {% if (dg.days_fetched ?? 0) == 0 %}
+                        {{ translations.all_frozen ?? 'Conformité indisponible : tous les jours de la période ont été
+                        lus dans le cache local, aucun n’a été redemandé à l’API. Ils ont pu être figés à un moment où
+                        la conformité n’était pas disponible.' }}
+                        <a href="?{{ 'scope=' ~ shop_id ~ '&week=' ~ monday }}&fresh=1" class="ck-noprint">{{ translations.recalc ?? 'Recalculer en interrogeant l’API' }} ↻</a>
+                    {% elseif (dg.checklists_found ?? 0) == 0 %}
+                        {{ translations.no_checklists_at_all ?? 'Conformité indisponible : sur cette période,
+                        /consultant/shops/{id}/checklists n’a renvoyé aucune checklist — alors que les tâches, elles,
+                        portent bien un nom de checklist. C’est cet endpoint qu’il faut regarder.' }}
+                    {% elseif (dg.progress_payloads ?? 0) == 0 %}
+                        {{ translations.no_progress ?? 'Conformité indisponible : les checklists sont listées mais
+                        leur avancement n’a rien renvoyé. Les tâches sont comptées, rien ne peut être jugé conforme.' }}
+                    {% else %}
+                        {{ translations.no_review_yet ?? 'Aucune tâche évaluée sur la période : la conformité et la
+                        note moyenne restent vides tant qu’aucun avis n’est posé.' }}
+                    {% endif %}
+                </div>
+            {% elseif t.reviewed < t.done %}
+                {# Une tâche faite mais jamais relue n'est ni conforme ni non
+                   conforme : la compter comme conforme flatterait le taux. #}
+                <div class="ck-note">{{ translations.unreviewed_note ?? 'Le taux de conformité porte sur les tâches évaluées.' }}
+                    {{ t.done - t.reviewed }} {{ translations.unreviewed ?? 'tâche(s) réalisée(s) n’ont pas encore d’avis consultant.' }}</div>
+            {% endif %}
+        </div>
+
+        {# ── Vue par jour ───────────────────────────────────────────────── #}
+        <div class="ck-sec">
+            <div class="ck-sec-h">{{ translations.by_day ?? 'Vue par jour' }}</div>
+            <div class="ck-days">
+                {% for d in report.days %}
+                    {% set pd = d.planned > 0 ? (d.done / d.planned * 100) : null %}
+                    {% set pc = d.reviewed > 0 ? (d.conform / d.reviewed * 100) : null %}
+                    {% set nc = d.nc_major + d.nc_minor %}
+                    <div class="ck-day {{ pd is null ? '' : (pd >= th.green_pct ? 'd-ok' : (pd >= th.orange_pct ? 'd-mid' : 'd-ko')) }}">
+                        <div class="ck-day-n">{{ jours[d.date|date('N') - 1] }}</div>
+                        <div class="ck-day-d">{{ d.date|date('d/m') }}</div>
+                        <div class="ck-day-p">{{ pd is null ? '—' : pd|number_format(0, ',', ' ') ~ ' %' }}</div>
+                        <div class="ck-day-c">{{ d.done }}/{{ d.planned }}{% if pc is not null %} · {{ pc|number_format(0, ',', ' ') }} % conf.{% endif %}</div>
+                        <div class="ck-day-nc {{ nc == 0 ? 'zero' : '' }}">{{ nc }} NC</div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="ck-legend">
+                <span><i style="background:#1f9d55"></i>≥ {{ th.green_pct|number_format(0, ',', ' ') }} % {{ translations.done_short ?? 'fait' }}</span>
+                <span><i style="background:#e08e0b"></i>{{ th.orange_pct|number_format(0, ',', ' ') }} – {{ (th.green_pct - 1)|number_format(0, ',', ' ') }} %</span>
+                <span><i style="background:#c0392b"></i>&lt; {{ th.orange_pct|number_format(0, ',', ' ') }} %</span>
+            </div>
+        </div>
+
+        {# ── Détail par jour ────────────────────────────────────────────── #}
+        <div class="ck-sec">
+            <div class="ck-sec-h">{{ translations.day_detail ?? 'Détail par jour' }}</div>
+            <div class="ck-tw"><table class="ck-tbl">
+                <thead><tr>
+                    <th>{{ translations.day ?? 'Jour' }}</th>
+                    <th class="num">{{ translations.done_total ?? 'Fait / Total' }}</th>
+                    <th class="num">{{ translations.pct_done ?? '% Fait' }}</th>
+                    <th class="num">{{ translations.pct_conf ?? '% Conforme' }}</th>
+                    <th class="num">{{ translations.avg_rating ?? 'Note moy.' }}</th>
+                    <th>{{ translations.ncs ?? 'Non-conformités' }}</th>
+                </tr></thead>
+                <tbody>
+                {% for d in report.days %}
+                    {% set pd = d.planned > 0 ? (d.done / d.planned * 100) : null %}
+                    {% set pc = d.reviewed > 0 ? (d.conform / d.reviewed * 100) : null %}
+                    <tr>
+                        <td><b>{{ jours[d.date|date('N') - 1] }}</b> {{ d.date|date('d/m') }}</td>
+                        <td class="num">{{ d.done }} / {{ d.planned }}</td>
+                        <td class="num">{{ m.pill(pd, th) }}</td>
+                        <td class="num">{{ m.pill(pc, th) }}</td>
+                        {# La note du jour se recalcule ici : somme et effectif
+                           sont figés avec le jour, une moyenne de moyennes
+                           serait fausse. #}
+                        {% set nm = d.rating_count > 0 ? (d.rating_sum / d.rating_count) : null %}
+                        <td class="num">{{ nm is null ? '—' : nm|number_format(1, ',', ' ') ~ ' / 5' }}</td>
+                        <td>
+                        {% if d.nc is empty %}
+                            <span style="color:#8a827a;font-size:.72rem;">{{ translations.none ?? '—' }}</span>
+                        {% else %}
+                            <details>
+                                <summary class="ck-nc-toggle"><span class="car">›</span>{{ d.nc|length }}
+                                    {{- ' ' }}{{ d.nc|length > 1 ? (translations.ncs_lc ?? 'non-conformités') : (translations.nc_lc ?? 'non-conformité') }}</summary>
+                                <ul class="ck-nc-list">
+                                {% for nc in d.nc %}
+                                    <li class="ck-nc-item">
+                                        <span class="ck-sev {{ nc.lifted ? 'ck-sev-lift' : (nc.severity == 'major' ? 'ck-sev-maj' : 'ck-sev-min') }}">
+                                            {{ nc.lifted ? (translations.nc_lifted ?? 'levée')
+                                              : (nc.severity == 'major' ? (translations.nc_major ?? 'majeure') : (translations.nc_minor ?? 'mineure')) }}
+                                        </span>
+                                        <div class="ck-nc-txt">{{ nc.title }}
+                                            <div style="color:#8a827a;font-size:.64rem;margin-top:1px;">{{ nc.checklist }}</div>
+                                        </div>
+                                        <span class="ck-nc-rate">{{ nc.rating is null ? '—' : '★ ' ~ nc.rating ~ '/5' }}</span>
+                                    </li>
+                                {% endfor %}
+                                </ul>
+                            </details>
+                        {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr class="tot">
+                    <td>{{ translations.week ?? 'Semaine' }}</td>
+                    <td class="num">{{ t.done }} / {{ t.planned }}</td>
+                    <td class="num">{{ t.pct_done is null ? '—' : t.pct_done|number_format(0, ',', ' ') ~ ' %' }}</td>
+                    <td class="num">{{ t.pct_conf is null ? '—' : t.pct_conf|number_format(0, ',', ' ') ~ ' %' }}</td>
+                    <td class="num">{{ t.avg_rating is null ? '—' : t.avg_rating|number_format(1, ',', ' ') ~ ' / 5' }}</td>
+                    <td>{{ t.nc }} {{ t.nc > 1 ? (translations.ncs_lc ?? 'non-conformités') : (translations.nc_lc ?? 'non-conformité') }}</td>
+                </tr></tfoot>
+            </table></div>
+            <div class="ck-note">{{ translations.severity_rule ?? 'Gravité d’après la note du consultant :' }}
+                <b>1 – {{ th.nc_major_max_rating }} = {{ translations.major_one ?? 'majeure' }}</b>,
+                <b>{{ th.nc_major_max_rating + 1 }} – 5 = {{ translations.minor_one ?? 'mineure' }}</b>.
+                {{ translations.threshold_configurable ?? 'Seuil réglable en configuration.' }}</div>
+        </div>
+
+        {# ── Réponses brutes (?debug=1) ─────────────────────────────────────
+           Trois tours de suppositions sur « quel endpoint se tait » sans jamais
+           lire ce qu'il renvoie. Ce bloc met fin à la devinette : c'est la
+           réponse de l'API, telle quelle. #}
+        {% if report.samples is defined %}
+        <div class="ck-sec ck-noprint">
+            <div class="ck-sec-h">Réponses brutes de l'API</div>
+            <div class="ck-note" style="margin-top:0;">
+                {{ report.diag.days_fetched ?? 0 }} jour(s) relu(s) ·
+                {{ report.diag.checklists_found ?? 0 }} checklist(s) listée(s) ·
+                {{ report.diag.progress_payloads ?? 0 }} avancement(s) reçu(s) ·
+                {{ report.diag.reviews_seen ?? 0 }} avis lu(s)
+            </div>
+            {% for key, s in report.samples %}
+                <div style="margin-top:10px;">
+                    <div style="font-size:.72rem;font-weight:800;color:#8D1D2C;">{{ key }}</div>
+                    <div style="font-size:.66rem;color:#7a7168;word-break:break-all;">{{ s.endpoint }}</div>
+                    <pre style="white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px;
+                                font-size:11px;max-height:340px;overflow:auto;border:1px solid rgba(0,0,0,.09);">{{
+                        s.response|json_encode(constant('JSON_PRETTY_PRINT') b-or constant('JSON_UNESCAPED_UNICODE') b-or constant('JSON_UNESCAPED_SLASHES')) }}</pre>
+                </div>
+            {% else %}
+                <div class="ck-empty">Aucun appel n'a eu lieu : tout venait du cache.</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {# ── Constats terrain ───────────────────────────────────────────── #}
+        <div class="ck-sec">
+            <div class="ck-sec-h">{{ translations.field_findings ?? 'Constats terrain' }}</div>
+            {% include "report/_checklist_feed.twig" with { feed: report.feed } %}
+        </div>
+    </td></tr></tbody></table>
+    </div>
+{% endif %}
+
+</div>
+{% endblock %}
+
+{% block scripts %}{% include "report/_checklist_script.twig" %}{% endblock %}

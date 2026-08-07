@@ -1,0 +1,141 @@
+{% extends "layouts/mobile_base.twig" %}
+{% import "components/_icons.twig" as icons %}
+{% set active_nav = 'agenda' %}
+{% block title %}{{ translations.title ?? 'Agenda' }} — Consultant Panel{% endblock %}
+{% block page_title %}{{ translations.title ?? 'Agenda' }}{% endblock %}
+{% block page_subtitle %}{{ translations.subtitle ?? 'Mes visites franchisés' }}{% endblock %}
+
+{% block head %}
+<style>
+  .ag-sync { display:inline-flex; align-items:center; gap:6px; font-size:.66rem; font-weight:700; color:#5f6368; background:#f1f3f4; border:1px solid #e3e6ea; border-radius:999px; padding:3px 10px 3px 7px; margin-bottom:12px; }
+  .ag-gdot { width:12px; height:12px; border-radius:50%; background:conic-gradient(#4285F4 0 25%,#EA4335 0 50%,#FBBC05 0 75%,#34A853 0); }
+  .ag-nav { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+  .ag-nav .mo { font-size:1.05rem; font-weight:800; color:#241f1c; text-transform:capitalize; }
+  .ag-nav .arr { width:44px; height:44px; border-radius:12px; border:1px solid #e7ded2; background:#fff; color:#8D1D2C; font-weight:800; display:flex; align-items:center; justify-content:center; text-decoration:none; }
+  .ag-nav .sum { margin-left:auto; font-size:.7rem; color:#7a7168; font-weight:700; }
+  .ag-cal { background:#fff; border:1px solid #ece4d8; border-radius:16px; padding:8px; box-shadow:0 3px 12px -8px rgba(70,40,25,.3); }
+  .ag-wk, .ag-grid { display:grid; grid-template-columns:repeat(7,1fr); }
+  .ag-wk .wd { text-align:center; font-size:.6rem; font-weight:800; color:#9a9086; text-transform:uppercase; padding:2px 0 6px; }
+  .ag-grid { gap:2px; }
+  .ag-day { min-height:46px; border-radius:8px; background:#faf7f2; border:1px solid #f1e9dd; padding:3px 3px 4px; display:flex; flex-direction:column; align-items:stretch; }
+  .ag-day.out { background:transparent; border-color:transparent; }
+  .ag-day.out .n { color:#c4bcae; }
+  .ag-day .n { font-size:.7rem; font-weight:700; color:#3a352f; text-align:right; line-height:1; margin-bottom:2px; }
+  .ag-day.today { border:2px solid #8D1D2C; }
+  .ag-day.today .n { color:#8D1D2C; font-weight:800; }
+  /* Mobile-friendly : pastilles compactes (le détail est dans la liste dessous). */
+  .ev-dots { display:flex; flex-wrap:wrap; gap:2px; margin-top:auto; }
+  .ev { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .ev-plan { background:#1a73e8; } .ev-done { background:#2D7A3E; } .ev-cancel { background:#adb5bd; }
+  .ev-more { font-size:.5rem; color:#7a7168; font-weight:800; line-height:7px; }
+  .ag-legend { display:flex; gap:14px; padding:10px 2px 0; font-size:.64rem; color:#7a7168; }
+  .ag-legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+  .ag-sec { font-size:.64rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#8D1D2C; margin:18px 2px 8px; }
+  .ag-vitem { display:flex; gap:11px; background:#fff; border:1px solid #ece4d8; border-radius:13px; padding:11px 12px; margin-bottom:9px; }
+  .ag-vt { flex-shrink:0; width:48px; text-align:center; }
+  .ag-vt .d { font-size:1.05rem; font-weight:800; color:#8D1D2C; line-height:1; }
+  .ag-vt .h { font-size:.62rem; color:#9a9086; margin-top:2px; }
+  .ag-vc { flex:1; min-width:0; }
+  .ag-vc .s { font-size:.86rem; font-weight:800; color:#241f1c; }
+  /* Actions d'une visite — pensées pour le pouce.
+     Les puces faisaient 20 px de haut et se suivaient au fil du texte :
+     viser « Modifier » sans toucher « Supprimer » relevait de l'adresse.
+     Elles sont désormais en grille, à 44 px de haut — la hauteur au-dessous
+     de laquelle une cible tactile devient un pari. */
+  .ag-chips { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; margin-top:9px; }
+  @media (min-width:560px) { .ag-chips { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+  .ag-chip { display:flex; align-items:center; justify-content:center; gap:5px; min-height:44px;
+             padding:6px 8px; font-size:.72rem; font-weight:700; border-radius:11px;
+             text-decoration:none; text-align:center; line-height:1.2; border:0;
+             width:100%; box-sizing:border-box; min-width:0;
+             -webkit-tap-highlight-color:transparent; }
+  .ag-chip:active { transform:scale(.97); }
+  /* Le <form> est un élément de la grille comme un autre, et son bouton le
+     remplit. « display:contents » laissait le bouton hors grille : il ignorait
+     la largeur de la colonne et débordait de la carte. */
+  .ag-inline { display:flex; min-width:0; }
+  .ag-chip.e { background:#f1f3f5; color:#495057; }
+  /* Supprimer garde un traitement distinct — liseré rouge et confirmation :
+     à côté de « Modifier », c'est la seule action irréversible des deux. */
+  .ag-chip.d { background:rgba(192,24,43,.08); color:#c0182b;
+               box-shadow:inset 0 0 0 1px rgba(192,24,43,.22); }
+  .ag-inline button { cursor:pointer; font-family:inherit; }
+  /* Visite annulée : barrée et atténuée. */
+  .ag-vitem.is-cancelled { opacity:.62; }
+  .ag-vitem.is-cancelled .s { text-decoration:line-through; }
+  .ag-type { font-size:.6rem; font-weight:800; border-radius:7px; padding:2px 7px; color:#fff; vertical-align:middle; }
+  .t-surprise { background:#8e44ad; } .t-development { background:#1a73e8; } .t-quality { background:#2D7A3E; } .t-other { background:#7a7168; }
+  .ag-empty { font-size:.82rem; color:#adb5bd; font-style:italic; padding:6px 2px; }
+  .ag-fab { position:sticky; bottom:14px; margin-top:16px; }
+  .ag-fab a { display:flex; align-items:center; justify-content:center; gap:8px; background:#8D1D2C; color:#fff; border-radius:999px; padding:13px; font-size:.9rem; font-weight:800; text-decoration:none; box-shadow:0 8px 20px -8px rgba(141,29,44,.6); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-content-loaded px-3 pb-4">
+  {% set mv = month_view %}
+  {% set y = mv.year ?? ('now'|date('Y')) %}
+  {% set m = mv.month ?? ('now'|date('n')) %}
+
+  <div class="ag-sync"><span class="ag-gdot"></span> {{ translations.google_sync ?? 'Synchronisé avec Google Agenda' }}</div>
+
+  <div class="ag-nav">
+    <a class="arr" href="{{ ROOT }}/agenda?year={{ mv.prev.format('Y') }}&month={{ mv.prev.format('n') }}">‹</a>
+    <span class="mo">{{ mv.label }}</span>
+    <a class="arr" href="{{ ROOT }}/agenda?year={{ mv.next.format('Y') }}&month={{ mv.next.format('n') }}">›</a>
+    <span class="sum">{{ mv.count }} {{ translations.visits ?? 'visites' }}</span>
+  </div>
+
+  <div class="ag-cal">
+    <div class="ag-wk">
+      {% for d in ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'] %}<div class="wd">{{ d }}</div>{% endfor %}
+    </div>
+    <div class="ag-grid">
+      {% for week in mv.weeks %}{% for c in week %}
+        <div class="ag-day{{ c.in_month ? '' : ' out' }}{{ c.today ? ' today' : '' }}">
+          <div class="n">{{ c.day }}</div>
+          {% if c.visits is not empty %}
+            <div class="ev-dots">
+              {% for v in c.visits|slice(0, 4) %}<span class="ev ev-{{ v.status_class }}" title="{{ v.shop_name }}"></span>{% endfor %}
+              {% if c.visits|length > 4 %}<span class="ev-more">+{{ c.visits|length - 4 }}</span>{% endif %}
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}{% endfor %}
+    </div>
+    <div class="ag-legend">
+      <span><i style="background:#8D1D2C"></i>{{ translations.today ?? "aujourd'hui" }}</span>
+      <span><i style="background:#1a73e8"></i>{{ translations.planned ?? 'planifiée' }}</span>
+      <span><i style="background:#2D7A3E"></i>{{ translations.done ?? 'faite' }}</span>
+    </div>
+  </div>
+
+  <div class="ag-sec">{{ translations.this_month ?? 'Visites du mois' }}</div>
+  {% if mv.visits is empty %}
+    <div class="ag-empty">{{ translations.no_visits ?? 'Aucune visite ce mois-ci.' }}</div>
+  {% else %}
+    {% for v in mv.visits %}
+      <div class="ag-vitem {{ v.status == 'cancelled' ? 'is-cancelled' : '' }}">
+        <div class="ag-vt"><div class="d">{{ v.date|slice(8,2) }}</div><div class="h">{{ v.time }}</div></div>
+        <div class="ag-vc">
+          <div class="s">{{ v.shop_name ?? '—' }} <span class="ag-type t-{{ v.type ?? 'development' }}">{{ translations['type_' ~ (v.type ?? 'development')] ?? v.type_label }}</span></div>
+          {% if v.goal %}<div style="font-size:.74rem;color:#7a7168;margin-top:2px;">{{ v.goal }}</div>{% endif %}
+          {# Deux actions seulement. Rapport, invitation, agenda boutique et
+             annulation vivent dans la carte de la visite — la liste du mois
+             sert à repérer une visite, pas à tout faire dessus. #}
+          <div class="ag-chips">
+            <a class="ag-chip e" href="{{ ROOT }}/agenda/visits/{{ v.id }}/edit">✎ {{ translations.edit ?? 'Modifier' }}</a>
+            <form method="POST" action="{{ ROOT }}/agenda/visits/{{ v.id }}/delete" class="ag-inline"
+                  onsubmit="return confirm({{ (translations.confirm_delete ?? 'Supprimer définitivement cette visite ?')|json_encode }});">
+              <input type="hidden" name="back" value="agenda">
+              <button type="submit" class="ag-chip d">🗑 {{ translations.delete ?? 'Supprimer' }}</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <div class="ag-fab"><a href="{{ ROOT }}/agenda/new">＋ {{ translations.plan_visit ?? 'Planifier une visite' }}</a></div>
+</div>
+{% endblock %}

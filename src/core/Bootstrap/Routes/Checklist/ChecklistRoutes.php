@@ -10,6 +10,16 @@ return function (RouteCollector $r) {
         'method'     => 'index',
     ]);
 
+    $r->addRoute('GET', '/checklists/tasks', [
+        'controller' => ChecklistController::class,
+        'method'     => 'networkTasks',
+    ]);
+
+    $r->addRoute('GET', '/checklists/review', [
+        'controller' => ChecklistController::class,
+        'method'     => 'reviewStack',
+    ]);
+
     $r->addRoute('GET', '/checklists/shops/{shopId:\d+}/tasks', [
         'controller' => ChecklistController::class,
         'method'     => 'shopTasks',
@@ -20,8 +30,15 @@ return function (RouteCollector $r) {
         'method'     => 'submitReview',
     ]);
 
-    $r->addRoute('POST', '/checklists/shops/{shopId:\d+}/reviews/{reviewId:\d+}/validate', [
+    // Existing local Owner-validation flow.
+    $r->addRoute('POST', '/checklists/reviews/validate', [
         'controller' => ChecklistController::class,
         'method'     => 'validateReview',
+    ]);
+
+    // New API-backed validation flow introduced by the latest integration.
+    $r->addRoute('POST', '/checklists/shops/{shopId:\d+}/reviews/{reviewId:\d+}/validate', [
+        'controller' => ChecklistController::class,
+        'method'     => 'validateReviewApi',
     ]);
 };

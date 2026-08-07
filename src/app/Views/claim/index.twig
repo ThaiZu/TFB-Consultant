@@ -1,8 +1,9 @@
 {% extends "layouts/mobile_base.twig" %}
 
-{% block title %}Reklamacje — Consultant Panel{% endblock %}
-{% block page_title %}Reklamacje{% endblock %}
-{% block page_subtitle %}Claims od wszystkich dostawców{% endblock %}
+{% import "components/_icons.twig" as icons %}
+{% block title %}{{ translations.title ?? 'Réclamations' }} — Consultant Panel{% endblock %}
+{% block page_title %}{{ translations.title ?? 'Réclamations' }}{% endblock %}
+{% block page_subtitle %}{{ translations.subtitle ?? 'Réclamations tous fournisseurs' }}{% endblock %}
 
 {% block head %}
 <style>
@@ -91,6 +92,167 @@
         text-overflow: ellipsis;
         white-space: nowrap;
     }
+
+    /* Zdjęcia w załączniku — siatka 2 na wiersz, wyrównane do lewej */
+    .claim-photos {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 8px;
+        margin-top: 4px;
+    }
+    .claim-photo,
+    .claim-photo-ph {
+        flex: 0 0 calc(50% - 4px);
+        max-width: calc(50% - 4px);
+        min-width: 0;
+        aspect-ratio: 4 / 3;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    .claim-photo {
+        padding: 0;
+        border: 0;
+        background: #f1f3f5;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .claim-photo img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+    /* Placeholder décoratif (emplacement vide quand nombre de photos impair) */
+    .claim-photo-ph {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f6f5f2;
+        color: #7a7168;
+    }
+    .claim-photo-ph svg {
+        width: 34px;
+        height: 34px;
+        opacity: .18;
+    }
+
+    /* Lightbox / podgląd pełnoekranowy */
+    .claim-lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 1080;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0,0,0,.9);
+        padding: 20px;
+    }
+    .claim-lightbox.open { display: flex; }
+    .claim-lightbox img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        border-radius: 8px;
+    }
+    .claim-lightbox-close {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(255,255,255,.15);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    /* ── Badges de statut (filtre) ── */
+    .claim-status-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+    .claim-status-bar a.claim-status-badge { text-decoration: none; }
+    .claim-status-eyebrow {
+        font-size: .68rem;
+        font-weight: 800;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        color: #7a7168;
+        margin: 2px 2px 8px;
+    }
+    .claim-status-bar-global { margin-bottom: 16px; }
+    .claim-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 6px 10px;
+        font-size: .78rem;
+        font-weight: 700;
+        cursor: pointer;
+        background: #fff;
+        -webkit-tap-highlight-color: transparent;
+        transition: background .15s, color .15s, border-color .15s;
+    }
+    .claim-status-badge-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        font-size: .68rem;
+        font-weight: 800;
+        background: rgba(0,0,0,.10);
+        color: inherit;
+    }
+    /* Couleurs par statut (reprises du module) — état inactif : teinte claire */
+    .claim-status-badge.s-new      { color:#0d6efd; border-color:rgba(13,110,253,.28);  background:rgba(13,110,253,.08); }
+    .claim-status-badge.s-review   { color:#9a7100; border-color:rgba(255,193,7,.45);   background:rgba(255,193,7,.16); }
+    .claim-status-badge.s-accepted { color:#198754; border-color:rgba(25,135,84,.28);   background:rgba(25,135,84,.10); }
+    .claim-status-badge.s-rejected { color:#dc3545; border-color:rgba(220,53,69,.26);   background:rgba(220,53,69,.09); }
+    .claim-status-badge.s-new      .claim-status-badge-count { background:rgba(13,110,253,.18); }
+    .claim-status-badge.s-review   .claim-status-badge-count { background:rgba(154,113,0,.20); }
+    .claim-status-badge.s-accepted .claim-status-badge-count { background:rgba(25,135,84,.18); }
+    .claim-status-badge.s-rejected .claim-status-badge-count { background:rgba(220,53,69,.18); }
+    /* État actif : fond plein, texte blanc */
+    .claim-status-badge.is-active { color:#fff; border-color:transparent; }
+    .claim-status-badge.s-new.is-active      { background:#0d6efd; }
+    .claim-status-badge.s-review.is-active   { background:#9a7100; }
+    .claim-status-badge.s-accepted.is-active { background:#198754; }
+    .claim-status-badge.s-rejected.is-active { background:#dc3545; }
+    .claim-status-badge.is-active .claim-status-badge-count { background:rgba(255,255,255,.28); color:#fff; }
+    /* Statut à 0 : grisé */
+    .claim-status-badge.is-zero {
+        color:#adb5bd;
+        background:#f1f3f5;
+        border-color:#e9ecef;
+    }
+    .claim-status-badge.is-zero .claim-status-badge-count { background:rgba(0,0,0,.06); color:#adb5bd; }
+
+    /* ── Badges de filtre par FOURNISSEUR (en plus du statut) ── */
+    .claim-supplier-bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+    .claim-supplier-badge {
+        max-width:100%;
+        color:#8D1D2C;
+        border-color:rgba(141,29,44,.28);
+        background:rgba(141,29,44,.07);
+    }
+    .claim-supplier-badge .claim-status-badge-lbl {
+        overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:170px;
+    }
+    .claim-supplier-badge .claim-status-badge-count { background:rgba(141,29,44,.16); }
+    .claim-supplier-badge.is-active { color:#fff; background:#8D1D2C; border-color:transparent; }
+    .claim-supplier-badge.is-active .claim-status-badge-count { background:rgba(255,255,255,.28); color:#fff; }
 </style>
 {% endblock %}
 
@@ -103,16 +265,37 @@
 
     {% if shops is empty %}
         <div class="text-center text-muted py-5">
-            <i class="bi bi-exclamation-circle" style="font-size:2.5rem;opacity:.3;"></i>
-            <p class="mt-3">Brak dostępnych sklepów.</p>
+            <span style="font-size:2.5rem;opacity:.3;">{{ icons.svg('circle-alert') }}</span>
+            <p class="mt-3">{{ translations.no_shops ?? 'Aucune boutique disponible.' }}</p>
         </div>
     {% else %}
+        {# ── NIVEAU 1 : badges globaux (toutes réclamations, tous magasins) ── #}
+        {% set status_css = {
+            'NEW': 'new', 'IN_REVIEW': 'review', 'ACCEPTED': 'accepted', 'REJECTED': 'rejected'
+        } %}
+        {% set status_labels = {
+            'NEW': translations.status_new ?? 'Nouvelle', 'IN_REVIEW': translations.status_in_review ?? 'En cours', 'ACCEPTED': translations.status_accepted ?? 'Résolue', 'REJECTED': translations.status_rejected ?? 'Rejetée'
+        } %}
+        <div class="claim-status-eyebrow">{{ translations.all_shops ?? 'Toutes les boutiques' }}</div>
+        <div class="claim-status-bar claim-status-bar-global">
+            {% for st in global_status_order %}
+                {% set cnt = global_status_counts[st] ?? 0 %}
+                {% set g_active = selected_shop_id == 'all' and active_status == st %}
+                <a href="{{ ROOT }}/claims?shop_id=all{{ g_active ? '' : ('&status=' ~ st) }}"
+                   class="claim-status-badge s-{{ status_css[st] ?? 'new' }}{{ cnt == 0 ? ' is-zero' : '' }}{{ g_active ? ' is-active' : '' }}"
+                   aria-pressed="{{ g_active ? 'true' : 'false' }}">
+                    <span class="claim-status-badge-lbl">{{ status_labels[st] ?? st }}</span>
+                    <span class="claim-status-badge-count">{{ cnt }}</span>
+                </a>
+            {% endfor %}
+        </div>
+
         <form method="GET" action="{{ ROOT }}/claims" class="claim-filter">
             <div class="d-flex flex-column gap-2">
                 <div>
-                    <label class="form-label small fw-700 text-muted mb-1">Sklep</label>
+                    <label class="form-label small fw-700 text-muted mb-1">{{ translations.shop ?? 'Boutique' }}</label>
                     <select name="shop_id" class="claim-select" onchange="this.form.submit()">
-                        <option value="all" {{ selected_shop_id == 'all' ? 'selected' : '' }}>Wszystkie sklepy</option>
+                        <option value="all" {{ selected_shop_id == 'all' ? 'selected' : '' }}>{{ translations.all_shops ?? 'Toutes les boutiques' }}</option>
                         {% for shop in shops %}
                             <option value="{{ shop.id }}" {{ selected_shop_id == shop.id ? 'selected' : '' }}>
                                 {{ shop.representative_name ?? shop.name ?? 'Sklep' }}
@@ -120,23 +303,58 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div>
-                    <label class="form-label small fw-700 text-muted mb-1">Status</label>
-                    <select name="status" class="claim-select" onchange="this.form.submit()">
-                        <option value="NEW" {{ selected_status == 'NEW' ? 'selected' : '' }}>NEW</option>
-                        <option value="IN_REVIEW" {{ selected_status == 'IN_REVIEW' ? 'selected' : '' }}>IN_REVIEW</option>
-                        <option value="ACCEPTED" {{ selected_status == 'ACCEPTED' ? 'selected' : '' }}>ACCEPTED</option>
-                        <option value="REJECTED" {{ selected_status == 'REJECTED' ? 'selected' : '' }}>REJECTED</option>
-                        <option value="ALL" {{ selected_status == 'ALL' ? 'selected' : '' }}>Wszystkie statusy</option>
-                    </select>
-                </div>
             </div>
         </form>
 
+        {# ── NIVEAU 2 : badges du magasin sélectionné (filtre client) ── #}
+        <div class="claim-status-bar" data-active="{{ active_status }}">
+            {% for st in status_order %}
+                {% set cnt = status_counts[st] ?? 0 %}
+                <button type="button"
+                        class="claim-status-badge s-{{ status_css[st] ?? 'new' }}{{ cnt == 0 ? ' is-zero' : '' }}"
+                        data-status="{{ st }}"
+                        aria-pressed="false">
+                    <span class="claim-status-badge-lbl">{{ status_labels[st] ?? st }}</span>
+                    <span class="claim-status-badge-count">{{ cnt }}</span>
+                </button>
+            {% endfor %}
+        </div>
+
+        {# ── NIVEAU 3 : filtre par FOURNISSEUR (client, combiné au statut) ──
+             Fournisseurs présents dans les réclamations affichées, avec leur
+             nombre ; masqué s'il n'y a qu'un seul fournisseur. #}
+        {% set supplier_counts = {} %}
+        {% for claim in claims %}
+            {% set sn = (claim.supplier_name ?? '')|trim %}
+            {% set sn = sn == '' ? (translations.unknown_supplier ?? 'Fournisseur inconnu') : sn %}
+            {% set supplier_counts = supplier_counts|merge({ (sn): (supplier_counts[sn] ?? 0) + 1 }) %}
+        {% endfor %}
+        {% if supplier_counts|length > 1 %}
+            <div class="claim-status-eyebrow">{{ translations.supplier ?? 'Fournisseur' }}</div>
+            <div class="claim-supplier-bar">
+                {% for sn, cnt in supplier_counts %}
+                    <button type="button"
+                            class="claim-status-badge claim-supplier-badge"
+                            data-supplier="{{ sn }}"
+                            aria-pressed="false"
+                            title="{{ sn }}">
+                        <span class="claim-status-badge-lbl">{{ sn }}</span>
+                        <span class="claim-status-badge-count">{{ cnt }}</span>
+                    </button>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {# Message quand un filtre statut ne renvoie aucune réclamation (client-side) #}
+        <div class="text-center text-muted py-5" id="claim-empty-filter" style="display:none;">
+            <span style="font-size:2.5rem;opacity:.3;">{{ icons.svg('inbox') }}</span>
+            <p class="mt-3">{{ translations.none_for_status ?? 'Aucune réclamation pour ce statut.' }}</p>
+        </div>
+
         {% if claims is empty %}
             <div class="text-center text-muted py-5">
-                <i class="bi bi-inbox" style="font-size:2.5rem;opacity:.3;"></i>
-                <p class="mt-3">Brak reklamacji dla wybranych filtrów.</p>
+                <span style="font-size:2.5rem;opacity:.3;">{{ icons.svg('inbox') }}</span>
+                <p class="mt-3">{{ translations.none_for_filters ?? 'Aucune réclamation pour ces filtres.' }}</p>
             </div>
         {% else %}
             <div class="d-flex flex-column gap-2">
@@ -149,19 +367,21 @@
                         'REJECTED': 'claim-status-rejected'
                     }[status] ?? 'claim-status-new' %}
 
-                    <div class="card claim-card">
+                    {% set card_supplier = (claim.supplier_name ?? '')|trim %}
+                    {% set card_supplier = card_supplier == '' ? (translations.unknown_supplier ?? 'Fournisseur inconnu') : card_supplier %}
+                    <div class="card claim-card" data-claim-card data-status="{{ status }}" data-supplier="{{ card_supplier }}">
                         <div class="card-body p-3">
                             <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                                 <div class="min-w-0">
                                     <div class="fw-700 text-dark text-truncate" style="font-size:.92rem;">
-                                        {{ claim.complaint_key ?? 'Reklamacja #' ~ claim.id }}
+                                        {{ claim.complaint_key ?? ((translations.claim_prefix ?? 'Réclamation #') ~ claim.id) }}
                                     </div>
                                     <div class="text-muted text-truncate" style="font-size:.76rem;">
-                                        {{ claim.supplier_name ?? 'Dostawca nieznany' }}
+                                        {{ claim.supplier_name ?? translations.unknown_supplier ?? 'Fournisseur inconnu' }}
                                     </div>
                                     {% if selected_shop_id == 'all' %}
                                         <div class="text-muted text-truncate" style="font-size:.76rem;">
-                                            <i class="bi bi-shop me-1"></i>{{ claim.shop_name ?? 'Sklep' }}
+                                            <span class="me-1">{{ icons.svg('store') }}</span>{{ claim.shop_name ?? translations.shop ?? 'Boutique' }}
                                         </div>
                                     {% endif %}
                                 </div>
@@ -170,24 +390,24 @@
 
                             <div class="claim-meta mb-2">
                                 <span class="claim-meta-item">
-                                    <i class="bi bi-box-seam"></i>
-                                    {{ claim.material_name ?? claim.supplier_sku ?? 'Materiał nieznany' }}
+                                    {{ icons.svg('package') }}
+                                    {{ claim.material_name ?? claim.supplier_sku ?? translations.unknown_material ?? 'Matériau inconnu' }}
                                 </span>
                                 {% if claim.qty is defined and claim.qty is not empty %}
                                     <span class="claim-meta-item">
-                                        <i class="bi bi-hash"></i>
+                                        {{ icons.svg('hash') }}
                                         {{ claim.qty }} {{ claim.unit_name ?? '' }}
                                     </span>
                                 {% endif %}
                                 {% if claim.order_key is defined and claim.order_key %}
                                     <span class="claim-meta-item">
-                                        <i class="bi bi-receipt"></i>
+                                        {{ icons.svg('receipt') }}
                                         {{ claim.order_key }}
                                     </span>
                                 {% endif %}
                                 {% if claim.reported_at is defined and claim.reported_at %}
                                     <span class="claim-meta-item">
-                                        <i class="bi bi-calendar2"></i>
+                                        {{ icons.svg('calendar') }}
                                         {{ claim.reported_at|slice(0,10) }}
                                     </span>
                                 {% endif %}
@@ -195,30 +415,41 @@
 
                             <div class="d-flex flex-wrap gap-1 mb-2">
                                 <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill">
-                                    {{ claim.reason_name ?? claim.reason_code ?? 'Powód nieznany' }}
+                                    {{ claim.reason_name ?? claim.reason_code ?? translations.unknown_reason ?? 'Motif inconnu' }}
                                 </span>
                                 {% if claim.attachments is defined and claim.attachments|length > 0 %}
-                                    <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill">
-                                        {{ claim.attachments|length }} zał.
+                                    {# Style autonome : le thème force .bg-primary en plein → illisible #}
+                                    <span class="badge rounded-pill" style="background:rgba(141,29,44,.10);color:#8D1D2C;">
+                                        {{ claim.attachments|length }} {{ claim.attachments|length > 1 ? (translations.attachment_many ?? 'annexes') : (translations.attachment_one ?? 'annexe') }}
                                     </span>
                                 {% endif %}
                             </div>
 
                             {% if claim.description is defined and claim.description %}
-                                <div class="claim-section-label">Opis sklepu</div>
+                                <div class="claim-section-label">{{ translations.shop_description ?? 'Description boutique' }}</div>
                                 <div class="claim-description mb-2">{{ claim.description }}</div>
                             {% endif %}
 
-                            {% if claim.attachments is defined and claim.attachments|length > 0 %}
-                                <div class="claim-section-label">Załączniki sklepu</div>
+                            {# Podział załączników: zdjęcia (miniatury na dole) vs pozostałe pliki (linki) #}
+                            {% set claim_photos = (claim.attachments ?? [])|filter(a =>
+                                ((a.mime_type ?? a.content_type ?? a.mime ?? '')|lower starts with 'image/')
+                                or ((a.original_name ?? '')|lower matches '/\\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/')
+                            ) %}
+                            {% set claim_files = (claim.attachments ?? [])|filter(a =>
+                                not ((a.mime_type ?? a.content_type ?? a.mime ?? '')|lower starts with 'image/')
+                                and not ((a.original_name ?? '')|lower matches '/\\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/')
+                            ) %}
+
+                            {% if claim_files|length > 0 %}
+                                <div class="claim-section-label">{{ translations.shop_attachments ?? 'Pièces jointes' }}</div>
                                 <div class="d-flex flex-wrap gap-2 mb-2">
-                                    {% for attachment in claim.attachments %}
-                                        {% set attachment_name = attachment.original_name ?? 'Załącznik #' ~ attachment.id %}
+                                    {% for attachment in claim_files %}
+                                        {% set attachment_name = attachment.original_name ?? ((translations.attachment_prefix ?? 'Pièce jointe #') ~ attachment.id) %}
                                         <a href="{{ ROOT }}/claims/attachments/{{ attachment.id }}/preview"
                                            class="claim-attachment-link"
                                            target="_blank"
                                            rel="noopener">
-                                            <i class="bi bi-paperclip"></i>
+                                            {{ icons.svg('paperclip') }}
                                             <span>{{ attachment_name }}</span>
                                         </a>
                                     {% endfor %}
@@ -226,9 +457,31 @@
                             {% endif %}
 
                             {% if claim.production_response is defined and claim.production_response %}
-                                <div class="claim-section-label">Odpowiedź produkcji</div>
+                                <div class="claim-section-label">{{ translations.production_response ?? 'Réponse production' }}</div>
                                 <div class="claim-description" style="border-left-color:#198754;">
                                     {{ claim.production_response }}
+                                </div>
+                            {% endif %}
+
+                            {# ── Zdjęcia w załączniku (dolna część kafelka) ── #}
+                            {% if claim_photos|length > 0 %}
+                                <div class="claim-section-label mt-2">{{ translations.photos ?? 'Photos' }}</div>
+                                <div class="claim-photos">
+                                    {% for photo in claim_photos %}
+                                        {% set photo_url = ROOT ~ '/claims/attachments/' ~ photo.id ~ '/preview' %}
+                                        <button type="button"
+                                                class="claim-photo"
+                                                data-full="{{ photo_url }}"
+                                                aria-label="{{ photo.original_name ?? translations.photo ?? 'Photo' }}">
+                                            <img src="{{ photo_url }}"
+                                                 alt="{{ photo.original_name ?? '' }}"
+                                                 loading="lazy">
+                                        </button>
+                                    {% endfor %}
+                                    {# Nombre impair → placeholder décoratif à droite pour garder la ligne alignée #}
+                                    {% if claim_photos|length is odd %}
+                                        <div class="claim-photo-ph" aria-hidden="true">{{ icons.svg('camera', 34) }}</div>
+                                    {% endif %}
                                 </div>
                             {% endif %}
                         </div>
@@ -239,4 +492,114 @@
     {% endif %}
 
 </div>
+
+{# Lightbox współdzielony przez wszystkie kafelki #}
+<div id="claim-lightbox" class="claim-lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <button type="button" class="claim-lightbox-close" aria-label="{{ translations.close ?? 'Fermer' }}">{{ icons.svg('x') }}</button>
+    <img id="claim-lightbox-img" src="" alt="">
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var lb = document.getElementById('claim-lightbox');
+    if (!lb) return;
+    var lbImg = document.getElementById('claim-lightbox-img');
+
+    function openLightbox(src, alt) {
+        lbImg.setAttribute('src', src);
+        lbImg.setAttribute('alt', alt || '');
+        lb.classList.add('open');
+        lb.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+    }
+    function closeLightbox() {
+        lb.classList.remove('open');
+        lb.setAttribute('aria-hidden', 'true');
+        lbImg.setAttribute('src', '');
+        document.body.style.overflow = '';
+    }
+
+    document.addEventListener('click', function (e) {
+        var thumb = e.target.closest('.claim-photo');
+        if (thumb) {
+            e.preventDefault();
+            var img = thumb.querySelector('img');
+            openLightbox(thumb.getAttribute('data-full'), img ? img.getAttribute('alt') : '');
+            return;
+        }
+        // Klik w tło lub przycisk zamknięcia
+        if (e.target === lb || e.target.closest('.claim-lightbox-close')) {
+            closeLightbox();
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && lb.classList.contains('open')) closeLightbox();
+    });
+})();
+
+// ── Filtres client : STATUT (badges du magasin) + FOURNISSEUR, combinables ──
+// Une carte est visible si elle satisfait les deux filtres actifs (ET). Re-clic
+// sur un badge actif = on le retire. Le bar de statut GLOBAL (liens <a>) reste
+// une navigation serveur et n'est pas concerné ici.
+(function () {
+    var statusBar   = document.querySelector('.claim-status-bar[data-active]');
+    var supplierBar = document.querySelector('.claim-supplier-bar');
+    var cards       = Array.prototype.slice.call(document.querySelectorAll('[data-claim-card]'));
+    var emptyMsg    = document.getElementById('claim-empty-filter');
+    if (!cards.length) return;
+
+    var activeStatus   = null;
+    var activeSupplier = null;
+
+    function syncBadges(bar, attr, activeVal) {
+        if (!bar) return;
+        Array.prototype.slice.call(bar.querySelectorAll('.claim-status-badge')).forEach(function (b) {
+            var on = activeVal !== null && b.getAttribute(attr) === activeVal;
+            b.classList.toggle('is-active', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    }
+
+    function apply() {
+        cards.forEach(function (c) {
+            var okStatus   = !activeStatus   || c.getAttribute('data-status')   === activeStatus;
+            var okSupplier = !activeSupplier || c.getAttribute('data-supplier') === activeSupplier;
+            c.style.display = (okStatus && okSupplier) ? '' : 'none';
+        });
+        syncBadges(statusBar, 'data-status', activeStatus);
+        syncBadges(supplierBar, 'data-supplier', activeSupplier);
+        if (emptyMsg) {
+            var anyVisible = cards.some(function (c) { return c.style.display !== 'none'; });
+            emptyMsg.style.display = ((activeStatus || activeSupplier) && !anyVisible) ? '' : 'none';
+        }
+    }
+
+    if (statusBar) {
+        Array.prototype.slice.call(statusBar.querySelectorAll('.claim-status-badge')).forEach(function (b) {
+            b.addEventListener('click', function () {
+                var st = b.getAttribute('data-status');
+                activeStatus = (activeStatus === st) ? null : st;
+                apply();
+            });
+        });
+    }
+    if (supplierBar) {
+        Array.prototype.slice.call(supplierBar.querySelectorAll('.claim-supplier-badge')).forEach(function (b) {
+            b.addEventListener('click', function () {
+                var sp = b.getAttribute('data-supplier');
+                activeSupplier = (activeSupplier === sp) ? null : sp;
+                apply();
+            });
+        });
+    }
+
+    // Pré-activation éventuelle du statut via ?status=
+    var pre = statusBar && statusBar.getAttribute('data-active');
+    if (pre) { activeStatus = pre; }
+    apply();
+})();
+</script>
 {% endblock %}

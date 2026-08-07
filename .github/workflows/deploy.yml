@@ -1,0 +1,165 @@
+name: Deploy to server (SSH / rsync)
+
+# Deploys the Consultant PWA (PHP app) to the client's server over SSH (rsync),
+# using the SAME secrets/pattern as the WebShop and back_office_ws_franchisee
+# repos. GitHub-hosted runners can reach the server on port 22 (the Claude web
+# sandbox cannot — that's why this runs in Actions, not from the chat session).
+#
+# This app has a front controller in public/ (public/index.php). The URL
+#   http://<host>/pwa_consultant
+# must therefore map to the app's public/ directory, while config/ src/ vendor/
+# live one level up, outside the web-served folder.
+#
+# Layout created on the server:
+#   APP_DIR   = /var/www/app/pwa_consultant   (full app: config src vendor public …)
+#   WEB_ROOT  = /var/www/html                 (Apache docroot)
+#   symlink   /var/www/html/pwa_consultant -> /var/www/app/pwa_consultant/public
+#
+# ─── One-time setup (GitHub → Settings → Secrets and variables → Actions) ─────
+#   Secrets (same names as WebShop / back_office_ws_franchisee):
+#     SSH_HOST       server IP/host, e.g. 185.180.206.46
+#     SSH_USER       ssh user (dedicated deploy user recommended)
+#     SSH_PASSWORD   that user's password
+#   Optional repo Variables (override the defaults below):
+#     SSH_PORT       ssh port (default 22)
+#     APP_DIR        full-app dir on server (default /var/www/app/pwa_consultant)
+#     WEB_ROOT       Apache docroot        (default /var/www/html)
+#     URL_PATH       url path segment      (default pwa_consultant)
+#
+#   Apache requirements for the symlink + .htaccess to work:
+#     • Options +FollowSymLinks (or +SymLinksIfOwnerMatch) on the docroot
+#     • AllowOverride All   (so public/.htaccess "RewriteBase /pwa_consultant/" applies)
+#     • mod_rewrite enabled
+#
+#   Notes:
+#   • vendor/ is committed, so there is NO composer/build step.
+#   • rsync runs WITHOUT --delete, so other files in APP_DIR are never wiped.
+#   • This app reads env vars ($_ENV: JWT_SECRET, APP_NAME, …) and calls a backend
+#     API at http://<host>/api/v1. The page will render, but login/data need that
+#     API + env config to exist on the server (out of scope of this deploy).
+#   • SECURITY: prefer a dedicated non-root deploy user + SSH key over the root
+#     password (swap the sshpass lines for an ssh-agent key, drop SSH_PASSWORD).
+# ─────────────────────────────────────────────────────────────────────────────
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install sshpass
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+
+      - name: Prepare remote dir + symlink (validates SSH login)
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          APP_DIR='${{ vars.APP_DIR || '/var/www/app/pwa_consultant' }}'
+          WEB_ROOT='${{ vars.WEB_ROOT || '/var/www/html' }}'
+          URL_PATH='${{ vars.URL_PATH || 'pwa_consultant' }}'
+          sshpass -e ssh -p ${{ vars.SSH_PORT || '22' }} \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "set -e; \
+             mkdir -p '$APP_DIR'; \
+             mkdir -p '$WEB_ROOT'; \
+             ln -sfn '$APP_DIR/public' '$WEB_ROOT/$URL_PATH'; \
+             command -v rsync >/dev/null || { echo 'rsync missing on server — apt-get install -y rsync'; exit 1; }"
+
+      # Génère config/db.local.php (hors Git) à partir des secrets, juste avant
+      # le rsync qui l'emporte sur le serveur. Identifiants jamais committés.
+      # Sans les secrets CONSULTANT_DB_*, l'étape est ignorée et les indicateurs
+      # de vente restent à 0 (dégradation propre).
+      - name: Write DB credentials → config/db.local.php (from secrets)
+        env:
+          DB_HOST: ${{ vars.CONSULTANT_DB_HOST || '127.0.0.1' }}
+          DB_PORT: ${{ vars.CONSULTANT_DB_PORT || '3306' }}
+          DB_NAME: ${{ vars.CONSULTANT_DB_NAME || 'atelierby_db' }}
+          DB_USER: ${{ secrets.CONSULTANT_DB_USER }}
+          DB_PASS: ${{ secrets.CONSULTANT_DB_PASS }}
+        run: |
+          if [ -z "$DB_USER" ] || [ -z "$DB_PASS" ]; then
+            echo "WARN: secrets CONSULTANT_DB_USER / CONSULTANT_DB_PASS absents —"
+            echo "      config/db.local.php non généré, indicateurs de vente à 0."
+            exit 0
+          fi
+          mkdir -p config
+          php -r '$c = [
+            "host" => getenv("DB_HOST"),
+            "port" => (int) getenv("DB_PORT"),
+            "name" => getenv("DB_NAME"),
+            "user" => getenv("DB_USER"),
+            "pass" => getenv("DB_PASS"),
+          ];
+          file_put_contents("config/db.local.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
+          echo "config/db.local.php généré ($DB_NAME @ $DB_HOST:$DB_PORT, user $DB_USER)."
+
+      # Génère config/google.local.php (hors Git) à partir du secret
+      # GOOGLE_PLACES_KEY. Absent → étape ignorée, le KPI « Note Google »
+      # reste « données à venir » (dégradation propre).
+      - name: Write Google Places key → config/google.local.php (from secret)
+        env:
+          GOOGLE_PLACES_KEY: ${{ secrets.GOOGLE_PLACES_KEY }}
+        run: |
+          if [ -z "$GOOGLE_PLACES_KEY" ]; then
+            echo "WARN: secret GOOGLE_PLACES_KEY absent — config/google.local.php non généré,"
+            echo "      KPI Note Google en 'données à venir'."
+            exit 0
+          fi
+          mkdir -p config
+          php -r '$c = ["places_key" => getenv("GOOGLE_PLACES_KEY")];
+          file_put_contents("config/google.local.php", "<?php\nreturn " . var_export($c, true) . ";\n");'
+          echo "config/google.local.php généré (clé Places présente)."
+
+      - name: Deploy app → APP_DIR (rsync)
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          APP_DIR='${{ vars.APP_DIR || '/var/www/app/pwa_consultant' }}'
+          sshpass -e rsync -rltDz --omit-dir-times \
+            --exclude '.git' --exclude '.github' --exclude '.idea' \
+            -e "ssh -p ${{ vars.SSH_PORT || '22' }} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:$APP_DIR/"
+
+      # Migration base sur le serveur (SSH → php) : ajoute shops.google_place_id
+      # / google_address et amorce les Place IDs. Le runner GitHub NE peut PAS
+      # joindre la base directement, mais le serveur parle à sa base locale.
+      # Idempotent, ne bloque jamais le déploiement.
+      - name: Apply DB migration on server (shops google fields)
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          APP_DIR='${{ vars.APP_DIR || '/var/www/app/pwa_consultant' }}'
+          sshpass -e ssh -p ${{ vars.SSH_PORT || '22' }} \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "php '$APP_DIR/bin/migrate_google.php' || true"
+
+      - name: Verify served page + assets on the server
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          sshpass -e ssh -p ${{ vars.SSH_PORT || '22' }} \
+            -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" bash -s << 'REMOTE'
+          BASE="http://localhost/${{ vars.URL_PATH || 'pwa_consultant' }}"
+          echo "== app page: $BASE/ =="
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/")
+          echo "  HTTP $code  $BASE/"
+          echo "== manifest + service worker =="
+          for f in manifest.webmanifest sw.js; do
+            out=$(curl -s -o /dev/null -w "%{http_code} %{size_download}" "$BASE/$f")
+            echo "  $out  $f"
+          done
+          case "$code" in
+            200|301|302) echo "OK — app is being served at $BASE/";;
+            403) echo "WARN: 403 — check Options +FollowSymLinks and AllowOverride All on the docroot";;
+            404) echo "WARN: 404 — symlink or Alias not resolving; check $BASE maps to APP_DIR/public";;
+            *)   echo "WARN: unexpected status $code — check Apache config + mod_rewrite";;
+          esac
+          REMOTE

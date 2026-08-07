@@ -7,26 +7,37 @@ class ClaimRepository
 {
     public function __construct(private ApiClient $apiClient) {}
 
-    /**
-     * Pobiera reklamacje sklepu ze wszystkich dostawcow.
-     * Endpoint API nie filtruje po dostawcy, tylko po id_shop.
-     */
     public function getClaimsForShop(int $shopId): array
     {
         $res = $this->apiClient->get("/shops/{$shopId}/material-complaints");
         return ($res['success'] && isset($res['data'])) ? $res['data'] : [];
     }
 
-    public function getClaimsForShops(array $shopIds = [], ?string $status = null, ?string $from = null, ?string $to = null): array
-    {
+    /**
+     * Batch endpoint added by the newer consultant/API integration.
+     *
+     * @param int[] $shopIds Empty means all shops in current consultant scope.
+     */
+    public function getClaimsForShops(
+        array $shopIds = [],
+        ?string $status = null,
+        ?string $from = null,
+        ?string $to = null
+    ): array {
         $query = array_filter([
             'shop_ids' => $shopIds === [] ? null : implode(',', array_map('intval', $shopIds)),
             'status' => $status,
             'from' => $from,
             'to' => $to,
         ], static fn ($value) => $value !== null && $value !== '');
-        $res = $this->apiClient->get('/consultant/shops/material-complaints?' . http_build_query($query));
-        if ($res['success'] && isset($res['data'])) {
+
+        $endpoint = '/consultant/shops/material-complaints';
+        if ($query !== []) {
+            $endpoint .= '?' . http_build_query($query);
+        }
+
+        $res = $this->apiClient->get($endpoint);
+        if ($res['success'] && isset($res['data']) && is_array($res['data'])) {
             return $res['data'];
         }
 

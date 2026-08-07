@@ -70,7 +70,6 @@ class NetworkDayRepository
     /** La base répond-elle ? L'accueil doit savoir s'il peut compter sur elle. */
     public function available(): bool
     {
-        $this->ensureSchema();
         return $this->pdo() !== null && $this->lastError === null;
     }
 
@@ -85,7 +84,6 @@ class NetworkDayRepository
      */
     public function range(string $from, string $to): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -138,7 +136,6 @@ class NetworkDayRepository
         if ($shops === []) {
             return false;
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;

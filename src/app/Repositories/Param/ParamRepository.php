@@ -175,7 +175,6 @@ class ParamRepository
         foreach (self::DEFAULTS as $k => [$v, $label]) {
             $out[$k] = ['key' => $k, 'value' => $v, 'label' => $label];
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo !== null) {
             try {
@@ -203,7 +202,6 @@ class ParamRepository
         foreach (self::DEFAULTS as $k => [$v]) {
             $out[$k] = $v;
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return $out;
@@ -224,7 +222,6 @@ class ParamRepository
 
     public function get(string $key, ?string $default = null): ?string
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         $fallback = $default ?? (self::DEFAULTS[$key][0] ?? null);
         if ($pdo === null) {
@@ -243,7 +240,6 @@ class ParamRepository
 
     public function set(string $key, string $value, ?string $label = null): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;

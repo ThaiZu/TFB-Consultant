@@ -116,7 +116,6 @@ class AgendaRepository
     /** @return int id de la visite créée, ou 0 en cas d'échec. */
     public function createVisit(array $v): int
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return 0;
@@ -224,7 +223,6 @@ class AgendaRepository
     /** Met à jour les champs éditables d'une visite. */
     public function updateVisit(int $id, array $v): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -277,7 +275,6 @@ class AgendaRepository
 
     public function addLeverAction(array $a): int
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return 0;
@@ -332,7 +329,6 @@ class AgendaRepository
 
     private function select(string $sql, array $params): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -349,7 +345,6 @@ class AgendaRepository
 
     private function exec(string $sql, array $params): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;

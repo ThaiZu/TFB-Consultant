@@ -1,16 +1,8 @@
 /* /pwa_consultant/sw.js */
-const VERSION = "v1.3.0";
+const VERSION = "v1.4.0";
 const STATIC_CACHE = `static-${VERSION}`;
-const RUNTIME_CACHE = `runtime-${VERSION}`;
-
-const PRECACHE_URLS = [
-    "/pwa_consultant/",
-];
 
 self.addEventListener("install", (event) => {
-    event.waitUntil(
-        caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS))
-    );
     self.skipWaiting();
 });
 
@@ -19,7 +11,7 @@ self.addEventListener("activate", (event) => {
         const keys = await caches.keys();
         await Promise.all(
             keys
-                .filter((k) => ![STATIC_CACHE, RUNTIME_CACHE].includes(k))
+                .filter((k) => k !== STATIC_CACHE)
                 .map((k) => caches.delete(k))
         );
         await self.clients.claim();
@@ -42,14 +34,8 @@ function isStaticAsset(url) {
         url.pathname.endsWith(".webp") ||
         url.pathname.endsWith(".woff2") ||
         url.pathname.endsWith(".woff") ||
-        url.pathname.endsWith(".ttf")
-    );
-}
-
-function isApiGET(url) {
-    return (
-        url.pathname.startsWith("/pwa_consultant/api-proxy") ||
-        url.pathname.startsWith("/api/")
+        url.pathname.endsWith(".ttf") ||
+        url.pathname.endsWith(".webmanifest")
     );
 }
 
@@ -81,7 +67,7 @@ self.addEventListener("fetch", (event) => {
         //    navigation.
         if (isVersionedAsset(url)) {
             event.respondWith((async () => {
-                const cache = await caches.open(RUNTIME_CACHE);
+                const cache = await caches.open(STATIC_CACHE);
                 const cached = await cache.match(req);
                 if (cached) return cached;
                 const res = await fetch(req);
@@ -94,7 +80,7 @@ self.addEventListener("fetch", (event) => {
         // b) Asset non versionné → stale-while-revalidate (sert vite, met à jour
         //    au chargement suivant).
         event.respondWith((async () => {
-            const cache = await caches.open(RUNTIME_CACHE);
+            const cache = await caches.open(STATIC_CACHE);
             const cached = await cache.match(req);
             const refresh = fetch(req).then((res) => {
                 if (res && res.status === 200) cache.put(req, res.clone());
@@ -105,54 +91,25 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // 2) Network-first dla GET z API (świeże dane)
-    if (isSameOrigin && isApiGET(url)) {
-        event.respondWith((async () => {
-            const cache = await caches.open(RUNTIME_CACHE);
-            try {
-                const res = await fetch(req);
-                if (res && res.status === 200) cache.put(req, res.clone());
-                return res;
-            } catch (e) {
-                const cached = await cache.match(req);
-                if (cached) return cached;
-                return new Response(JSON.stringify({ error: "offline" }), {
-                    status: 503,
-                    headers: { "Content-Type": "application/json" }
-                });
-            }
-        })());
-        return;
-    }
-
-    // 3) Fonty — runtime cache
+    // 2) Fonty — runtime cache
     if (isGoogleFonts) {
         event.respondWith((async () => {
             const cached = await caches.match(req);
             if (cached) return cached;
             const res = await fetch(req);
-            const cache = await caches.open(RUNTIME_CACHE);
+            const cache = await caches.open(STATIC_CACHE);
             cache.put(req, res.clone());
             return res;
         })());
         return;
     }
 
-    // 4) Navigation / défaut : NETWORK-FIRST (contenu frais — sûr pour les pages
-    //    authentifiées). Les navigations réussies sont mises en cache pour offrir
-    //    un vrai repli hors-ligne (au lieu de la seule page offline).
+    // 3) HTML et API sont toujours lus depuis le réseau. Ne jamais les placer
+    //    dans Cache Storage : ils peuvent contenir des données d'un utilisateur.
     event.respondWith((async () => {
         try {
-            const res = await fetch(req);
-            if (req.mode === "navigate" && res && res.status === 200) {
-                const cache = await caches.open(RUNTIME_CACHE);
-                cache.put(req, res.clone());
-            }
-            return res;
+            return await fetch(req);
         } catch (e) {
-            const cached = await caches.match(req);
-            if (cached) return cached;
-
             if (req.mode === "navigate") {
                 return Response.redirect("/pwa_consultant/offline.html", 302);
             }

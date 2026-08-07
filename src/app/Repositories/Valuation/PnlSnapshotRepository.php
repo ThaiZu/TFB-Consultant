@@ -77,7 +77,6 @@ class PnlSnapshotRepository
         ?float $labour = null,
         ?float $overhead = null
     ): bool {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -156,7 +155,6 @@ class PnlSnapshotRepository
 
     private function select(string $sql, array $params): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];

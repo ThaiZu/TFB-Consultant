@@ -9,6 +9,7 @@ return function (RouteCollector $r) {
     $r->addRoute('GET', '/system/db-setup', [
         'controller' => \App\Consultant\app\Http\Controllers\System\DbSetupController::class,
         'method'     => 'setup',
+        'permission' => 'consultant.db_provision',
     ]);
 
     // Configuration par endpoints : paramètres métier + bandes de couleur des
@@ -20,6 +21,7 @@ return function (RouteCollector $r) {
     $r->addRoute('POST', '/system/params', [
         'controller' => \App\Consultant\app\Http\Controllers\System\ConfigController::class,
         'method'     => 'saveParam',
+        'permission' => 'consultant.system_config_manage',
     ]);
     $r->addRoute('GET', '/system/kpi-thresholds', [
         'controller' => \App\Consultant\app\Http\Controllers\System\ConfigController::class,
@@ -28,6 +30,7 @@ return function (RouteCollector $r) {
     $r->addRoute('POST', '/system/kpi-thresholds', [
         'controller' => \App\Consultant\app\Http\Controllers\System\ConfigController::class,
         'method'     => 'saveKpiThresholds',
+        'permission' => 'consultant.system_config_manage',
     ]);
 
     // Temps de rendu mesurés (mac_consultant_perf) : la heatmap écran × heure,

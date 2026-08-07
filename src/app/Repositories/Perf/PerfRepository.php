@@ -71,7 +71,6 @@ class PerfRepository
 
     public function available(): bool
     {
-        $this->ensureSchema();
         return $this->pdo() !== null && $this->lastError === null;
     }
 
@@ -81,7 +80,6 @@ class PerfRepository
      */
     public function record(array $m): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -127,7 +125,6 @@ class PerfRepository
         if ($clientMs <= 0 || $clientMs > 300000) {
             return false;           // hors de toute plausibilité : onglet dormant
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -157,7 +154,6 @@ class PerfRepository
      */
     public function heatmap(string $from, string $to): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -214,7 +210,6 @@ class PerfRepository
      */
     public function samples(string $from, string $to, int $limit = 20000): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -252,7 +247,6 @@ class PerfRepository
     /** Le nombre total de mesures conservées (pour dire « rien à montrer »). */
     public function count(): int
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return 0;
@@ -270,7 +264,6 @@ class PerfRepository
         if ($days <= 0) {
             return 0;
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return 0;

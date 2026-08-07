@@ -81,7 +81,6 @@ class ChecklistSnapshotRepository
      */
     public function range(int $shopId, string $from, string $to): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -146,7 +145,6 @@ class ChecklistSnapshotRepository
      */
     public function put(int $shopId, array $day, bool $final): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;

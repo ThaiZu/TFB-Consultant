@@ -24,8 +24,8 @@ final class ClaimControllerIntegrationTest
     private static function allKeepsShopSelectorAndUsesBatch(): void
     {
         [$api, $controller] = self::screen(['shops' => [['shop_id' => 7, 'complaints' => [['id' => 1, 'status' => 'NEW']]]]]);
-        $_GET = ['shop_id' => 'all', 'status' => 'NEW']; $controller->index();
-        self::same(['/consultant/shops', '/consultant/shops/material-complaints'], $api->endpoints, 'all screen keeps its shop selector and uses one unfiltered batch request for global counts');
+        $_GET = ['shop_id' => 'all', 'status' => 'NEW', 'from' => '2026-02-01', 'to' => '2026-02-28']; $controller->index();
+        self::same(['/consultant/shops', '/consultant/shops/material-complaints?status=NEW&from=2026-02-01&to=2026-02-28'], $api->endpoints, 'all screen keeps its shop selector and forwards all filters to one batch request');
         self::same(7, $controller->data['claims'][0]['shop_id'], 'batch shop association reaches the view');
     }
 

@@ -4,9 +4,12 @@ namespace App\Consultant\app\Http\Controllers\System;
 use App\Consultant\app\Http\Controllers\Controller;
 use App\Consultant\app\Repositories\Agenda\AgendaRepository;
 use App\Consultant\app\Repositories\Checklist\NetworkDayRepository;
+use App\Consultant\app\Repositories\Checklist\ChecklistSnapshotRepository;
+use App\Consultant\app\Repositories\Checklist\TaskReviewRepository;
 use App\Consultant\app\Repositories\Kpi\KpiThresholdRepository;
 use App\Consultant\app\Repositories\Param\ParamRepository;
 use App\Consultant\app\Repositories\Perf\PerfRepository;
+use App\Consultant\app\Repositories\Report\ReportShareRepository;
 use App\Consultant\app\Repositories\Valuation\PnlSnapshotRepository;
 use App\Consultant\core\Db\Database;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,7 +31,10 @@ class DbSetupController extends Controller
         private KpiThresholdRepository $kpiThresholds,
         private AgendaRepository $agenda,
         private NetworkDayRepository $networkDays,
+        private ChecklistSnapshotRepository $checklistSnapshots,
+        private TaskReviewRepository $taskReviews,
         private PerfRepository $perf,
+        private ReportShareRepository $reportShares,
     ) {}
 
     public function setup(): JsonResponse
@@ -49,7 +55,10 @@ class DbSetupController extends Controller
         $this->kpiThresholds->ensureSchema();   // mac_kpi_threshold
         $this->agenda->ensureSchema();          // mac_consultant_visit + mac_consultant_lever_action
         $this->networkDays->ensureSchema();     // mac_network_day
+        $this->checklistSnapshots->ensureSchema(); // mac_checklist_day_snapshot
+        $this->taskReviews->ensureSchema();     // mac_task_review
         $this->perf->ensureSchema();            // mac_consultant_perf
+        $this->reportShares->ensureSchema();    // mac_report_share
 
         $tables = [
             'mac_consultant_param',
@@ -59,9 +68,6 @@ class DbSetupController extends Controller
             'mac_consultant_lever_action',
             'mac_network_day',
             'mac_consultant_perf',
-            // Créées à leur premier usage (un avis posé, un rapport mensuel
-            // ouvert, un lien partagé) : listées ici pour qu'un déploiement
-            // puisse VÉRIFIER qu'elles existent, sans attendre l'incident.
             'mac_task_review',
             'mac_checklist_day_snapshot',
             'mac_report_share',

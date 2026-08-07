@@ -97,7 +97,6 @@ class TaskReviewRepository
         int $ownerId,
         ?string $ownerName
     ): bool {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -128,7 +127,6 @@ class TaskReviewRepository
     public function upsert(array $r): bool
     {
         $this->lastError = null;
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             $this->lastError = 'base de données injoignable (config/db.local.php)';
@@ -177,7 +175,6 @@ class TaskReviewRepository
      */
     public function forShopDate(int $shopId, string $date): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -214,7 +211,6 @@ class TaskReviewRepository
         if ($ids === []) {
             return [];
         }
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];
@@ -245,7 +241,6 @@ class TaskReviewRepository
      */
     public function statsByConsultant(string $from, string $to): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];

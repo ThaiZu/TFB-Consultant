@@ -27,7 +27,11 @@ class ClaimController extends Controller
 
         // Niveau global : toutes les réclamations de TOUS les magasins —
         // sert aux badges globaux (au-dessus du sélecteur de magasin).
-        $allClaims    = $this->claimService->getClaimsForAllShops();
+        $allClaims    = $this->claimService->getClaimsForAllShops(
+            $this->optionalQueryFilter('status'),
+            $this->optionalQueryFilter('from'),
+            $this->optionalQueryFilter('to')
+        );
         $globalCounts = $this->claimService->countByStatus($allClaims);
 
         if ($selectedShop === 'all') {
@@ -70,5 +74,12 @@ class ClaimController extends Controller
 
         header('Location: ' . $url);
         exit;
+    }
+
+    private function optionalQueryFilter(string $name): ?string
+    {
+        $value = $_GET[$name] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 }

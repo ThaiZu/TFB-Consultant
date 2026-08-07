@@ -90,7 +90,6 @@ class KpiThresholdRepository
      */
     public function replaceBands(string $metric, array $bands): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -135,7 +134,6 @@ class KpiThresholdRepository
             return $this->cache;
         }
         $out = self::DEFAULTS;
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return $this->cache = $out;

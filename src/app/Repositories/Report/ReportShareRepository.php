@@ -78,7 +78,6 @@ class ReportShareRepository
      */
     public function create(array $r): ?string
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             $this->lastError = 'Base de données indisponible.';
@@ -120,7 +119,6 @@ class ReportShareRepository
      */
     public function findValid(string $token): ?array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null || $token === '') {
             return null;
@@ -165,7 +163,6 @@ class ReportShareRepository
     /** Révocation immédiate — par son auteur seulement. */
     public function revoke(string $token, int $consultantId): bool
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return false;
@@ -192,7 +189,6 @@ class ReportShareRepository
      */
     public function forConsultant(int $consultantId, int $limit = 30): array
     {
-        $this->ensureSchema();
         $pdo = $this->pdo();
         if ($pdo === null) {
             return [];

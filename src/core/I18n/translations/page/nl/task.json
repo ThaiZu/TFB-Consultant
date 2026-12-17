@@ -1,4 +1,11 @@
 {
+  "answer": "Antwoord",
+  "range": "Streefbereik",
+  "OK": "Conform",
+  "DEVIATION": "Afwijking",
+  "NA": "N.v.t.",
+  "yes": "Ja",
+  "no": "Nee",
   "assigned": "Toegewezen aan uw functie",
   "back_to_tasks": "Terug naar taken",
   "completion_not_found": "Uitvoering niet gevonden.",
@@ -29,5 +36,12 @@
   "task_done_title": "Uitvoering van de taak",
   "task_not_found": "Taak niet gevonden.",
   "tasks_selected": "geselecteerd",
-  "title": "Taken"
+  "title": "Taken",
+  "done": "Voltooid",
+  "open_tab": "Openen in een nieuw tabblad",
+  "validation": {
+    "ANSWER_REQUIRED": "Vul een antwoord in. Selecteer bij meerkeuze minstens één optie.",
+    "INVALID_ANSWER_VALUE": "Controleer je antwoord of kies een beschikbare optie.",
+    "PHOTO_REQUIRED": "Voeg de vereiste foto toe."
+  }
 }

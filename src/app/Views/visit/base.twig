@@ -1,0 +1,88 @@
+{% extends "layouts/mobile_base.twig" %}
+{% set active_nav = 'visits' %}
+{% block title %}{{ translations.nav_visits }}{% endblock %}
+{% block page_title %}{{ translations.nav_visits }}{% endblock %}
+{% block page_subtitle %}{{ translations.nav_visits_sub }}{% endblock %}
+{% block head %}
+<style>
+    .visit-card { padding: 1rem; border: 1px solid #e1e6ea; background: white; border-radius: 16px; margin-bottom: .85rem; overflow-wrap: anywhere }
+    .visit-card h2, .visit-card summary { font-size: 1.05rem; font-weight: 800 }
+    .visit-card summary { cursor:pointer; padding-block: .35rem }
+    .visit-card :is(.btn,.form-control,.form-select) { min-height:44px }
+    .visit-card .choice { display:flex; gap:.7rem; align-items:center; min-height:44px; cursor:pointer }
+    .visit-card input[type=checkbox] { width:21px; height:21px }
+    .visit-card .text-muted { font-size:.9rem }
+    .visit-card[data-answered="1"] { border-left:4px solid #198754 }
+    .visit-card[data-answered="1"].deviation { border-color:#c74747 }
+    .visit-card:target { scroll-margin-top: 85px }
+    .visit-card [data-message] { white-space: pre-line }
+</style>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const forms = [...document.querySelectorAll('form[data-visit]')];
+    const dirty = new Set();
+    const summary = document.querySelector('form[data-visit="complete"] [name="summary"]');
+    const validation = {{ translations.validation|json_encode|raw }};
+    let leaving = false, busy = false;
+    window.addEventListener('beforeunload', e => {
+        if (!leaving && (dirty.size || (summary && summary.value !== summary.defaultValue))) { e.preventDefault(); e.returnValue = ''; }
+    });
+    for (const form of forms) {
+        const button = form.querySelector('button[type=submit]');
+        const message = form.querySelector('[data-message]');
+        if (form.dataset.visit === 'answer') form.addEventListener('input', () => {
+            dirty.add(form);
+            message.textContent = '';
+        });
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
+            if (busy) return;
+            message.className = 'text-danger mt-2';
+            const action = form.dataset.visit;
+            if (action === 'complete' && (dirty.size || document.querySelector('[data-mandatory="1"][data-answered="0"]'))) {
+                message.textContent = {{ translations.missing|json_encode|raw }};
+                return;
+            }
+            if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
+            const data = new FormData(form);
+            data.set('_csrf', {{ csrf|json_encode|raw }});
+            busy = true;
+            button.disabled = true;
+            form.querySelectorAll('input,textarea,select').forEach(el => el.disabled = true);
+            try {
+                const response = await fetch(form.action, {method:'POST', body:data, redirect:'error'});
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    message.textContent = validation[result.error] ?? {{ translations.failed|json_encode|raw }};
+                    return;
+                }
+                if (action !== 'answer') {
+                    leaving = true;
+                    location.assign({{ (ROOT ~ '/visits/')|json_encode|raw }} + Number(result.data.id));
+                    return;
+                }
+                dirty.delete(form);
+                const card = form.closest('details');
+                card.dataset.answered = '1';
+                const deviation = result.data.is_compliant === false;
+                card.classList.toggle('deviation', deviation);
+                card.querySelector('[data-state]').textContent = deviation ? {{ translations.DEVIATION|json_encode|raw }} : {{ translations.saved|json_encode|raw }};
+                message.className = deviation ? 'text-danger mt-2' : 'text-success mt-2';
+                message.textContent = card.querySelector('[data-state]').textContent;
+                const file = form.querySelector('[type=file]');
+                if (file) { file.value = ''; file.required = false; }
+                document.querySelector('[data-count]').textContent = document.querySelectorAll('[data-answered="1"]').length;
+            } catch {
+                message.textContent = {{ translations.failed|json_encode|raw }};
+            } finally {
+                form.querySelectorAll('input,textarea,select').forEach(el => el.disabled = false);
+                button.disabled = false;
+                busy = false;
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

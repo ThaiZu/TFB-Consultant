@@ -12,7 +12,11 @@ require __DIR__ . '/Unit/Db/SchemaProvisioningTest.php';
 require __DIR__ . '/Unit/Pwa/ServiceWorkerCacheTest.php';
 require __DIR__ . '/Unit/System/SystemRoutePermissionTest.php';
 
+require __DIR__ . '/Unit/Visit/VisitTest.php';
+require __DIR__ . '/Unit/Visit/TaskAnswerTest.php';
 try {
+    \Tests\Unit\Visit\VisitTest::run();
+    \Tests\Unit\Visit\TaskAnswerTest::run();
     \Tests\Unit\Claim\ClaimServiceTest::run();
     \Tests\Unit\Claim\ClaimRepositoryTest::run();
     \Tests\Unit\Claim\ClaimControllerIntegrationTest::run();
@@ -23,6 +27,8 @@ try {
     \Tests\Unit\Db\SchemaProvisioningTest::run();
     \Tests\Unit\Pwa\ServiceWorkerCacheTest::run();
     \Tests\Unit\System\SystemRoutePermissionTest::run();
+    fwrite(STDOUT, "VisitTest: PASS\n");
+    fwrite(STDOUT, "TaskAnswerTest: PASS\n");
     fwrite(STDOUT, "ClaimServiceTest: PASS\n");
     fwrite(STDOUT, "ClaimRepositoryTest: PASS\n");
     fwrite(STDOUT, "ClaimControllerIntegrationTest: PASS\n");

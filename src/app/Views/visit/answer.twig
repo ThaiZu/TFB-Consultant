@@ -1,0 +1,47 @@
+{% set kind = task.answer_type ?? 'none' %}
+{% set value = task.completion.answer_value ?? task.answer_value ?? null %}
+{% set options = [] %}
+{% if kind == 'yes_no' %}
+    {% set options = [{id:'1',label:translations.yes},{id:'0',label:translations.no}] %}
+    {% if value is not null and value is not same as('') %}{% set value = value ? '1' : '0' %}{% endif %}
+{% elseif kind == 'state' %}
+    {% for state in ['OK','DEVIATION','NA'] %}{% set options = options|merge([{id:state,label:translations[state]}]) %}{% endfor %}
+{% elseif kind == 'rating' %}
+    {% for rating in 1..5 %}{% set options = options|merge([{id:rating,label:rating ~ ' / 5'}]) %}{% endfor %}
+{% elseif kind in ['choice','multi'] %}
+    {% set options = task.answer_options ?? [] %}
+{% endif %}
+{% set unit = task.answer_unit ?: (kind == 'percent' ? '%' : '') %}
+{% if kind != 'none' %}
+<fieldset class="mb-2">
+    <legend class="fs-6 fw-bold mb-1">{{ translations.answer }} {{ unit }}</legend>
+    {% if kind in ['number','percent'] and (task.answer_min is not null or task.answer_max is not null) %}
+        <div class="text-muted mb-1">{{ translations.range }} {{ task.answer_min ?? '−∞' }} – {{ task.answer_max ?? '∞' }} {{ unit }}</div>
+    {% endif %}
+    {% if not editable %}
+        {% if kind in ['choice','multi','yes_no','state','rating'] %}
+            {% for id in (kind == 'multi' ? value : [value]) %}
+                {% set option = options|filter(o => o.id == id)|first %}
+                <div>{{ option.label|default('#' ~ id) }}</div>
+            {% endfor %}
+        {% else %}
+            <div style="white-space:pre-wrap">{{ value }}</div>
+        {% endif %}
+    {% elseif kind == 'multi' %}
+        {% for option in options %}
+            <label class="choice"><input type="checkbox" name="answer_value[]" value="{{ option.id }}" {{ option.id in (value ?? []) ? 'checked' : '' }}> {{ option.label }}</label>
+        {% endfor %}
+    {% elseif options %}
+        <select name="answer_value" aria-label="{{ translations.answer }}" required class="form-select">
+            <option value="">—</option>
+            {% for option in options %}
+                <option value="{{ option.id }}" {{ value is not null and value == option.id ? 'selected' : '' }}>{{ option.label }}</option>
+            {% endfor %}
+        </select>
+    {% elseif kind == 'text' %}
+        <textarea required class="form-control" aria-label="{{ translations.answer }}" name="answer_value">{{ value }}</textarea>
+    {% elseif kind in ['number','percent'] %}
+        <input required class="form-control" aria-label="{{ translations.answer }}" type="number" step="any" name="answer_value" value="{{ value }}" {% if kind == 'percent' %}min="0" max="100"{% endif %}>
+    {% endif %}
+</fieldset>
+{% endif %}

@@ -1,4 +1,11 @@
 {
+  "answer": "Risposta",
+  "range": "Intervallo previsto",
+  "OK": "Conforme",
+  "DEVIATION": "Anomalia",
+  "NA": "Non applicabile",
+  "yes": "Sì",
+  "no": "No",
   "assigned": "Assegnate alla tua posizione",
   "back_to_tasks": "Torna alle attività",
   "completion_not_found": "Esecuzione non trovata.",
@@ -29,5 +36,12 @@
   "task_done_title": "Esecuzione dell'attività",
   "task_not_found": "Attività non trovata.",
   "tasks_selected": "selezionate",
-  "title": "Attività"
+  "title": "Attività",
+  "done": "Completata",
+  "open_tab": "Apri in una nuova scheda",
+  "validation": {
+    "ANSWER_REQUIRED": "Inserisci una risposta. Per la scelta multipla, seleziona almeno un’opzione.",
+    "INVALID_ANSWER_VALUE": "Verifica la risposta o seleziona un’opzione disponibile.",
+    "PHOTO_REQUIRED": "Aggiungi la foto richiesta."
+  }
 }

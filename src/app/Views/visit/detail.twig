@@ -1,0 +1,83 @@
+{% extends 'visit/base.twig' %}
+{% block content %}
+<a class="app-back-btn mb-3" href="{{ ROOT }}/visits">‹ {{ translations.history }}</a>
+{% if not visit %}
+    <p role="alert" class="alert alert-danger">{{ translations.unavailable }}</p>
+{% else %}
+    {% set active = visit.status == 'IN_PROGRESS' %}
+    {% set base = ROOT ~ '/visits/' ~ visit.id %}
+    <section class="visit-card">
+        <h2>#{{ visit.id }} · {{ visit.shop_name }}</h2>
+        <div>{{ visit.checklist_name }}</div>
+        <div class="text-muted">{{ translations[visit.status] }} · {{ visit.started_at ?? visit.created_at }}</div>
+        {% if visit.status == 'DRAFT' %}
+            <form action="{{ base }}/start" method="post" data-visit="start">
+                <button class="btn btn-primary w-100 mt-3" type="submit">{{ translations.start }}</button>
+                <div data-message role="status"></div>
+            </form>
+        {% else %}
+            <div class="mt-2">{{ translations.saved }} <strong data-count>{{ visit.tasks|filter(t => t.completion is not null)|length }}</strong> / {{ visit.tasks|length }}</div>
+            {% if visit.status == 'COMPLETED' %}
+                <div class="mt-2 d-flex justify-content-between gap-2">
+                    <strong>{{ translations.score }} {{ visit.score_percent is not null ? visit.score_percent ~ '%' : '—' }} ({{ visit.score_earned }} / {{ visit.score_possible }})</strong>
+                    <strong class="{{ visit.deviation_count ? 'text-danger' : 'text-success' }}">{{ translations.deviations }} {{ visit.deviation_count }}</strong>
+                </div>
+                {% if visit.grade %}<strong>{{ translations[visit.grade] }}</strong>{% endif %}
+                <div class="text-muted">{{ visit.completed_at }}</div>
+                <div style="white-space:pre-wrap">{{ visit.summary }}</div>
+            {% endif %}
+        {% endif %}
+    </section>
+    {% for task in visit.tasks %}
+        {% set done = task.completion %}
+        {% set deviation = done.is_compliant is same as(false) or done.is_compliant is same as(0) %}
+        <details class="visit-card {{ deviation ? 'deviation' : '' }}" data-answered="{{ done ? '1' : '0' }}" data-mandatory="{{ task.is_mandatory ? '1' : '0' }}" {% if not active %}open{% endif %}>
+            <summary>
+                {{ loop.index }}. {{ task.name }} {{ task.is_mandatory ? '*' : '' }}
+                <span class="float-end small" data-state>{{ done ? (deviation ? translations.DEVIATION : translations.saved) : '' }}</span>
+            </summary>
+            <div class="text-muted mb-2">{{ task.description }}</div>
+            {% if task.note %}<p>{{ task.note }}</p>{% endif %}
+            {% if done.photo_url starts with 'https://' %}
+                <a href="{{ done.photo_url }}" target="_blank" rel="noopener noreferrer" class="d-block mb-2">
+                    <img loading="lazy" src="{{ done.photo_url }}" alt="{{ translations.photo }}" class="rounded mw-100" style="max-height:160px">
+                </a>
+            {% endif %}
+            {% if active %}
+                <form data-visit="answer" method="post" enctype="multipart/form-data" action="{{ base }}/tasks/{{ task.id }}">
+                    {% include 'visit/answer.twig' with {editable:true} %}
+                    <label class="w-100">{{ translations.note }}
+                        <textarea class="form-control" rows="2" name="note">{{ done.note }}</textarea>
+                    </label>
+                    {% if task.photo_mode in ['required','optional'] %}
+                        <label class="w-100 mt-2">{{ translations.photo }} {{ task.photo_mode == 'required' ? '*' : '' }}
+                            <input class="form-control" type="file" name="photo" accept="image/jpeg,image/png,image/webp" {{ task.photo_mode == 'required' and not done ? 'required' : '' }}>
+                        </label>
+                    {% endif %}
+                    <button class="btn btn-primary mt-2 w-100" type="submit">{{ translations.save }}</button>
+                    <div data-message role="status"></div>
+                </form>
+            {% elseif done %}
+                {% include 'visit/answer.twig' with {editable:false} %}
+                <div>{{ done.note }}</div>
+                {% if done.score_possible %}<strong>{{ translations.score }} {{ done.score_earned }} / {{ done.score_possible }}</strong>{% endif %}
+            {% endif %}
+        </details>
+    {% endfor %}
+    {% if active %}
+        <form class="visit-card" data-visit="complete" method="post" action="{{ base }}/complete" data-confirm="{{ translations.lock }}">
+            <label class="w-100">{{ translations.summary }}
+                <textarea class="form-control mb-2" name="summary"></textarea>
+            </label>
+            <button type="submit" class="btn btn-success w-100">{{ translations.complete }}</button>
+            <div data-message role="status"></div>
+        </form>
+    {% endif %}
+    {% if active or visit.status == 'DRAFT' %}
+        <form data-visit="cancel" method="post" action="{{ base }}/cancel" data-confirm="{{ translations.cancel_question }}">
+            <button type="submit" class="btn btn-outline-danger w-100">{{ translations.cancel }}</button>
+            <div data-message role="status"></div>
+        </form>
+    {% endif %}
+{% endif %}
+{% endblock %}

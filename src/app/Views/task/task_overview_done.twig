@@ -33,9 +33,9 @@
     <div class="done-card text-center text-muted">{{ translations.completion_not_found ?? 'Réalisation introuvable.' }}</div>
 {% else %}
     <div class="done-hero">
-        <h2 class="done-title">{{ completion.task_name ?? 'Zadanie zrealizowane' }}</h2>
+        <h2 class="done-title">{{ completion.task_name ?? translations.task_done_title }}</h2>
         <div class="done-chips">
-            <span class="done-chip ok">{{ icons.svg('check-circle') }}Zrobione</span>
+            <span class="done-chip ok">{{ icons.svg('check-circle') }}{{ translations.done }}</span>
             {% if completion.completed_at %}<span class="done-chip">{{ icons.svg('calendar-check') }}{{ completion.completed_at }}</span>{% endif %}
             {% if completion.completed_by_display_name %}<span class="done-chip">{{ icons.svg('user-check') }}{{ completion.completed_by_display_name }}</span>{% endif %}
         </div>
@@ -54,6 +54,12 @@
         </div>
     </div>
 
+    {% if completion.answer_value is not null and (completion.answer_type ?? 'none') != 'none' %}
+        <div class="done-card">
+            {% include 'visit/answer.twig' with {task:completion, editable:false} %}
+        </div>
+    {% endif %}
+
     <div class="done-card">
         <div class="section-title">{{ translations.note ?? 'Note' }}</div>
         {% if completion.note %}
@@ -68,7 +74,7 @@
         {% if signed_url %}
             <div class="photo-box"><img src="{{ signed_url }}" alt="{{ translations.realization_photo ?? 'Photo de la réalisation' }}" loading="lazy"></div>
             <a class="btn btn-light w-100 fw-bold mt-2" href="{{ signed_url }}" target="_blank" rel="noopener">
-                {{ icons.svg('external-link') }} Otwórz w nowej karcie
+                {{ icons.svg('external-link') }} {{ translations.open_tab }}
             </a>
         {% else %}
             <div class="text-muted">{{ translations.no_photo ?? 'Pas de photo.' }}</div>

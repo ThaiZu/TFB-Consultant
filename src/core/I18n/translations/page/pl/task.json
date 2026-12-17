@@ -1,4 +1,11 @@
 {
+  "answer": "Odpowiedź",
+  "range": "Norma",
+  "OK": "Zgodne",
+  "DEVIATION": "Niezgodność",
+  "NA": "Nie dotyczy",
+  "yes": "Tak",
+  "no": "Nie",
   "assigned": "Przypisane do Twojego stanowiska",
   "back_to_tasks": "Wróć do zadań",
   "completion_not_found": "Nie znaleziono realizacji.",
@@ -29,5 +36,12 @@
   "task_done_title": "Realizacja zadania",
   "task_not_found": "Nie znaleziono zadania.",
   "tasks_selected": "wybrane",
-  "title": "Zadania"
+  "title": "Zadania",
+  "done": "Zrobione",
+  "open_tab": "Otwórz w nowej karcie",
+  "validation": {
+    "ANSWER_REQUIRED": "Uzupełnij odpowiedź. Przy wielokrotnym wyborze zaznacz co najmniej jedną opcję.",
+    "INVALID_ANSWER_VALUE": "Sprawdź wartość odpowiedzi lub wybierz jedną z dostępnych opcji.",
+    "PHOTO_REQUIRED": "Dodaj wymagane zdjęcie."
+  }
 }

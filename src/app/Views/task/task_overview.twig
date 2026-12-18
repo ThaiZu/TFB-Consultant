@@ -112,13 +112,14 @@
         <div class="section-title">{{ translations.realization ?? 'Réalisation' }}</div>
 
         {% if errors.photo_upload is defined %}
-            <div class="alert alert-danger">{{ errors.photo_upload }}</div>
+            <div class="alert alert-danger">{{ errors.photo_upload == 'PHOTO_REQUIRED' ? translations.validation.PHOTO_REQUIRED : translations.max_size }}</div>
         {% endif %}
         {% if errors.task_complete_failed is defined %}
-            <div class="alert alert-danger">{{ errors.task_complete_failed }}</div>
+            <div class="alert alert-danger">{{ translations.validation[errors.task_complete_failed] ?? errors.task_complete_failed }}</div>
         {% endif %}
 
         <form method="POST" action="{{ ROOT }}/tasks/{{ task.id }}" enctype="multipart/form-data" id="completeForm">
+            {% include 'visit/answer.twig' with {editable:true} %}
             <input type="hidden" name="task_id" value="{{ task.id }}">
             <input type="hidden" name="scheduled_for_date" value="{{ scheduled_for_date }}">
             <input type="hidden" name="scheduled_time" value="{{ scheduled_time }}">
@@ -153,6 +154,7 @@
                 <textarea class="form-control" name="note" rows="4" placeholder="{{ translations.note_ph ?? 'Note optionnelle' }}">{{ old('note') }}</textarea>
             </div>
 
+            {% if task.photo_mode != 'none' or (task.answer_type ?? 'none') == 'none' %}
             <div class="mb-3">
                 <label class="form-label fw-bold">{{ translations.photo ?? 'Photo' }}{% if requires_photo %} <span class="text-danger">*</span>{% endif %}</label>
                 <input type="file" class="form-control" name="photo" id="photoInput" accept="image/*" capture="environment">
@@ -161,6 +163,7 @@
                 <div class="photo-preview mt-2" id="photoPreview"><img id="photoPreviewImg" alt="{{ translations.photo_preview ?? 'Aperçu de la photo' }}"></div>
             </div>
 
+            {% endif %}
             <div class="sticky-actions">
                 <button class="btn btn-primary w-100 fw-bold" type="submit" id="doneBtn"{% if requires_photo %} disabled{% endif %}>
                     {{ icons.svg('check-circle') }} {{ translations.mark_done ?? 'Marquer comme faite' }}
@@ -204,7 +207,7 @@
         }
 
         if (file.size > maxBytes) {
-            setError('Zdjęcie jest za duże. Maksymalny rozmiar to 10MB.');
+            setError({{ translations.max_size|json_encode|raw }});
             input.value = '';
             if (preview) preview.style.display = 'none';
             button.disabled = !!requiresPhoto;

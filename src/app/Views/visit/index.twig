@@ -1,0 +1,32 @@
+{% extends 'visit/base.twig' %}
+{% block content %}
+{% if loadFailed %}<p role="alert" class="alert alert-danger">{{ translations.unavailable }}</p>{% endif %}
+<form class="visit-card" data-visit="create" action="{{ ROOT }}/visits" method="post">
+    <h2>{{ translations.new }}</h2>
+    <div class="row g-2">
+        {% for key, items in {'shop':options.shops,'checklist':options.checklists} %}
+            <label class="col-sm-6">{{ translations[key] }}
+                <select required name="{{ key }}_id" class="form-select mt-1">
+                    <option value="">—</option>
+                    {% for item in items %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}
+                </select>
+            </label>
+        {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary w-100 mt-3" {% if not options.shops or not options.checklists %}disabled{% endif %}>{{ translations.create }}</button>
+    <div role="status" data-message></div>
+</form>
+<h2 class="h5 fw-bold mt-4">{{ translations.history }}</h2>
+{% for visit in history %}
+    <a class="visit-card d-block text-decoration-none text-dark" href="{{ ROOT }}/visits/{{ visit.id }}">
+        <div class="d-flex justify-content-between gap-2">
+            <strong>#{{ visit.id }} · {{ visit.shop_name }}</strong>
+            <strong class="text-primary">{{ visit.score_percent is not null ? visit.score_percent ~ '%' : translations[visit.status] }}</strong>
+        </div>
+        <div>{{ visit.checklist_name }}</div>
+        <div class="text-muted">{{ translations[visit.status] }} · {{ visit.completed_at ?? visit.started_at ?? visit.created_at }}</div>
+    </a>
+{% else %}
+    {% if not loadFailed %}<p class="text-muted">{{ translations.empty }}</p>{% endif %}
+{% endfor %}
+{% endblock %}

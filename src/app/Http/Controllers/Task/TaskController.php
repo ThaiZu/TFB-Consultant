@@ -101,9 +101,15 @@ class TaskController extends Controller
         $_POST['scheduled_for_date'] = $_POST['scheduled_for_date'] ?? date('Y-m-d');
         $_POST['scheduled_time'] = $_POST['scheduled_time'] ?? ($task['execution_time'] ?? '00:00:00');
 
+        // Keep the submitted values for every retry, including a failed photo upload.
+        $answer = $_POST['answer_value'] ?? null;
+        $task['answer_value'] = ($task['answer_type'] ?? 'none') === 'multi'
+            ? (is_array($answer) ? array_filter($answer, 'is_string') : [])
+            : (is_string($answer) ? $answer : null);
+
         $requiresPhoto = !empty($task['requires_photo']);
         if ($requiresPhoto && (empty($_FILES['photo']) || (($_FILES['photo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK))) {
-            $this->errors['photo_upload'] = 'Zdjęcie jest wymagane.';
+            $this->errors['photo_upload'] = 'PHOTO_REQUIRED';
             $this->view('task/task_overview', [
                 'task' => $task,
                 'selected_date' => $_POST['scheduled_for_date'],
@@ -116,7 +122,7 @@ class TaskController extends Controller
         if (!empty($_FILES['photo']) && (($_FILES['photo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK)) {
             $size = (int)($_FILES['photo']['size'] ?? 0);
             if ($size <= 0 || $size > 10 * 1024 * 1024) {
-                $this->errors['photo_upload'] = 'Zdjęcie musi mieć maksymalnie 10MB.';
+                $this->errors['photo_upload'] = 'PHOTO_TOO_LARGE';
                 $this->view('task/task_overview', [
                     'task' => $task,
                     'selected_date' => $_POST['scheduled_for_date'],
@@ -127,7 +133,12 @@ class TaskController extends Controller
             }
         }
 
-        $result = $this->taskService->markAsDone($id, $_POST, $_FILES ?? []);
+        $fields = $_POST;
+        unset($fields['visit_id']);
+        if (is_array($fields['answer_value'] ?? null)) {
+            $fields['answer_value'] = json_encode(array_values($fields['answer_value']), JSON_THROW_ON_ERROR);
+        }
+        $result = $this->taskService->markAsDone($id, $fields, $_FILES ?? []);
         if (!empty($result['success'])) {
             redirect('/tasks');
         }

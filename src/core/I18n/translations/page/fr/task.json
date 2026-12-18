@@ -1,4 +1,11 @@
 {
+  "answer": "Réponse",
+  "range": "Plage cible",
+  "OK": "Conforme",
+  "DEVIATION": "Écart",
+  "NA": "Sans objet",
+  "yes": "Oui",
+  "no": "Non",
   "assigned": "Assignées à votre poste",
   "back_to_tasks": "Retour aux tâches",
   "completion_not_found": "Réalisation introuvable.",
@@ -29,5 +36,12 @@
   "task_done_title": "Réalisation de la tâche",
   "task_not_found": "Tâche introuvable.",
   "tasks_selected": "sélectionnée(s)",
-  "title": "Tâches"
+  "title": "Tâches",
+  "done": "Terminée",
+  "open_tab": "Ouvrir dans un nouvel onglet",
+  "validation": {
+    "ANSWER_REQUIRED": "Saisissez une réponse. Pour un choix multiple, cochez au moins une option.",
+    "INVALID_ANSWER_VALUE": "Vérifiez votre réponse ou sélectionnez une option disponible.",
+    "PHOTO_REQUIRED": "Ajoutez la photo requise."
+  }
 }

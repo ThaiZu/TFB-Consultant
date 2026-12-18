@@ -1,4 +1,11 @@
 {
+  "answer": "Answer",
+  "range": "Target range",
+  "OK": "OK",
+  "DEVIATION": "Deviation",
+  "NA": "N/A",
+  "yes": "Yes",
+  "no": "No",
   "assigned": "Assigned to your position",
   "back_to_tasks": "Back to tasks",
   "completion_not_found": "Completion not found.",
@@ -29,5 +36,12 @@
   "task_done_title": "Task completion",
   "task_not_found": "Task not found.",
   "tasks_selected": "selected",
-  "title": "Tasks"
+  "title": "Tasks",
+  "done": "Done",
+  "open_tab": "Open in a new tab",
+  "validation": {
+    "ANSWER_REQUIRED": "Enter an answer. For multiple selection, choose at least one option.",
+    "INVALID_ANSWER_VALUE": "Check your answer or select an available option.",
+    "PHOTO_REQUIRED": "Add the required photo."
+  }
 }
